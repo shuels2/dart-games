@@ -88,10 +88,14 @@ void _announceForThrow({
   // AND there IS a next hole. Without the isAtFinalHole guard we'd announce
   // "On to hole 10!" after hole 9 completes — hole 10 doesn't exist. Matches
   // lib/screens/games/tiki_golf/tiki_golf_game_screen.dart:_fireDartAnnouncement.
+  // While the mulligan modal is up the hole isn't really complete (the
+  // player may re-throw), so "On to hole N!" waits — matches the screen.
+  final mulliganOffered = game.isMulliganOfferedFor(throwerId);
   final holeComplete = currentTurnEnded &&
       !hasWinner &&
       game.isCurrentHoleComplete &&
-      !game.isAtFinalHole;
+      !game.isAtFinalHole &&
+      !mulliganOffered;
 
   // Score (only when turn ended with a score). Mirrors the classifier in
   // lib/screens/games/tiki_golf/tiki_golf_game_screen.dart — splash wins
@@ -115,14 +119,10 @@ void _announceForThrow({
     }
   }
 
-  // Mulligan reminder: turn ended as Splash + mulligan enabled + not yet used
-  final mulliganAlreadyUsed = (game.playerMulligansUsed[throwerId] ?? 0) == 1;
+  // Mulligan reminder (spoken): Splash-only, even though the modal is offered
+  // on every score. Other scores keep their normal score call.
   final wasSplash = holeScore != null && holeScore == game.maxStrokes + 1;
-  final mulliganReminder = currentTurnEnded &&
-      wasSplash &&
-      game.mulliganEnabled &&
-      !mulliganAlreadyUsed &&
-      !holeComplete; // if hole is complete, HoleComplete outranks MulliganReminder
+  final mulliganReminder = mulliganOffered && wasSplash;
 
   // Almost there: dart 1 missed, dart 2 (the par dart) is next.
   final almostThere = !currentTurnEnded &&
@@ -557,6 +557,58 @@ void main() {
       // Splash (rank 5) fires instead
       expect(queue.announcements[0], contains('Splash'));
       expect(queue.announcements[0], isNot(contains('mulligan')));
+    });
+
+    test('Par with mulligan available: score call plays, no spoken reminder',
+        () {
+      final provider = _makeSoloProvider(
+        playerIds: ['p1', 'p2'],
+        maxStrokes: 3,
+        mulliganEnabled: true,
+        random: Random(3),
+      );
+      final game = provider.currentGame!;
+      final target = _target(game, 0);
+      final queue = MockTikiGolfAudioQueueService();
+
+      provider.processDartThrow(sector: _missSector(target), score: 0);
+      queue.clearAnnouncements();
+      provider.processDartThrow(sector: _hitSector(target), score: target);
+      expect(game.isMulliganOfferedFor('p1'), isTrue);
+      _announceForThrow(queue: queue, provider: provider, prevHole: 1);
+
+      expect(queue.announcements[0], equals('Par! Solid shot!'));
+      expect(queue.announcements,
+          isNot(contains('Splash! Use your mulligan?')));
+    });
+
+    test('Last player of a hole with mulligan offered: no "On to hole" yet',
+        () {
+      final provider = _makeSoloProvider(
+        playerIds: ['p1', 'p2'],
+        maxStrokes: 3,
+        mulliganEnabled: true,
+        random: Random(3),
+      );
+      final game = provider.currentGame!;
+      final target = _target(game, 0);
+      final queue = MockTikiGolfAudioQueueService();
+
+      // p1 birdies, declines
+      provider.processDartThrow(sector: _hitSector(target), score: target);
+      provider.confirmTurnEnd();
+      queue.clearAnnouncements();
+
+      // p2 (last player) birdies — hole complete, but the mulligan modal is
+      // up, so the hole-transition line waits for takeout.
+      provider.processDartThrow(sector: _hitSector(target), score: target);
+      expect(game.isCurrentHoleComplete, isTrue);
+      expect(game.isMulliganOfferedFor('p2'), isTrue);
+      _announceForThrow(queue: queue, provider: provider, prevHole: 1);
+
+      expect(queue.announcements, isNot(contains('On to hole 2!')));
+      expect(queue.announcements[0],
+          equals('Birdie! You sunk it on the first dart!'));
     });
   });
 

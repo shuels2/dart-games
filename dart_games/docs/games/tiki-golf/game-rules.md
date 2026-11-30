@@ -23,7 +23,7 @@ Be the player (Solo) or team (Team mode) with the **lowest total stroke count** 
    - **(b) All darts missed** — All Max Darts thrown without hitting target → stroke count = Max Darts + 1 (Splash) → turn ends.
    - **(c) Skip Turn** — Player taps SKIP TURN at any point → remaining darts treated as misses → Splash recorded → turn ends.
 4. **Remove darts prompt** — `RemoveDartsModal` fires ONLY when `currentTurnEnded == true` (turn-end condition met) OR `hasWinner == true`. Mid-turn (dart 2 of 5 with no hit and more darts remaining) the modal does NOT pop. This is different from every other game in the codebase.
-5. **Mulligan check (optional)** — If Mulligan is ON AND the turn ended as a Splash AND the player has not yet used their mulligan this game: the `RemoveDartsModal` renders with two buttons: **USE MULLIGAN** (Lagoon Blue) and **NEXT PLAYER** (Hibiscus Pink). Tapping USE MULLIGAN re-starts the turn with full Max Darts; tapping NEXT PLAYER records the Splash as final.
+5. **Mulligan check (optional)** — If Mulligan is ON AND the player has not yet used their mulligan this game, then at the end of **every** turn — whatever the score (Splash, bogey, par, even a birdie) — the mulligan modal replaces the `RemoveDartsModal`. Its title names the score (SPLASH! / PAR! / BOGEY! …) and it has **USE MULLIGAN** (Lagoon Blue) and **NEXT PLAYER** (Hibiscus Pink) buttons plus Edit Player Score. Tapping USE MULLIGAN clears the score and re-starts the turn with full Max Darts; tapping NEXT PLAYER (or pulling the darts on a real board) locks the score in.
 6. **Player advances** — After takeout completes (or mulligan declines), the next player in rotation takes their turn.
 
 ### Scoring
@@ -132,21 +132,22 @@ Note: N=8 is a special case — a naive pair-fill would give [2,2,2,2] (4 teams)
 
 ### Mulligan
 
-When Mulligan is ON, each player has one free re-throw per game (per-player resource, not per-team). It is available only when that player's hole result was a Splash (maximum stroke count for the current Max Darts setting).
+When Mulligan is ON, each player has one free re-throw per game (per-player resource, not per-team). It is offered at the end of **every** turn, on any hole and for any score — Splash, bogey, par, even a birdie (a player chasing the leader may need a hole-in-one on the last hole) — until the player spends it.
+
+**The re-throw always replaces the original score, even if it is worse.** Using a mulligan on a par and then splashing leaves you with the Splash. That is the risk the player takes.
 
 **Mulligan activation flow:**
-1. Player takes all Max Darts without hitting target → Splash → `currentTurnEnded = true`
-2. Provider checks: Mulligan setting ON AND `playerMulliganAvailable[playerId] == true` AND score == Splash threshold
-3. `RemoveDartsModal` renders with two buttons: USE MULLIGAN (Lagoon Blue, tiki mask icon) and NEXT PLAYER (Hibiscus Pink)
-4. **USE MULLIGAN** → `useMulligan(playerId)`: clears the hole score, marks mulligan as used, resets `dartsThrown[playerId] = 0`, clears `currentTurnEnded` → player throws another full round of Max Darts
-5. **NEXT PLAYER** → `confirmTurnEnd(playerId)`: Splash recorded as final → advance to next player
+1. The player's turn ends (target hit, all darts missed, or Skip Turn) → `currentTurnEnded = true`
+2. `TikiGolfGame.isMulliganOfferedFor(playerId)` is true when: Mulligan setting ON AND turn ended AND the player has a recorded score for the current hole AND `playerMulligansUsed[playerId] == 0`. The modal, the announcer and `useMulligan()` all use this single check.
+3. The mulligan modal replaces the `RemoveDartsModal`: title names the score (SPLASH! / BIRDIE! / PAR! / BOGEY! / DOUBLE BOGEY! …), subtitle "{name} missed every dart" (Splash) or "{name} took N strokes", body warns the new score replaces this one. Buttons: Edit Player Score, USE MULLIGAN (Lagoon Blue), NEXT PLAYER (Hibiscus Pink)
+4. **USE MULLIGAN** → `useMulligan()`: clears the hole score, marks mulligan as used, resets `dartsThrown[playerId] = 0`, clears `currentTurnEnded` → player throws another full round of Max Darts
+5. **NEXT PLAYER** → `confirmTurnEnd()`: score recorded as final → advance to next player. On a real board, pulling the darts (`takeout_finished`) does the same — so tap USE MULLIGAN *before* pulling the darts.
 6. Mulligan is used at most once per player per game. In Team mode, each player on a team has their own individual mulligan.
-
-**In-game UI (when Mulligan ON):** A tiki mask button labeled "Mulligan" with "1x" badge appears in the Dart Row above the scorecard. The button is disabled (50% opacity) at game start; it becomes enabled only after a Splash AND mulligan still available. After use, the button disappears.
+7. **Editing a score never refunds a mulligan.** Once spent it stays spent.
 
 ### Skip Turn
 
-SKIP TURN button always appears on the game screen. Tapping it at any point during a player's turn treats all remaining darts as misses and records a Splash for the hole. This counts as a Mulligan-eligible result if Mulligan is ON and the player hasn't used theirs.
+SKIP TURN button always appears on the game screen. Tapping it at any point during a player's turn treats all remaining darts as misses and records a Splash for the hole. Like every turn-end, it is offered the mulligan if Mulligan is ON and the player hasn't used theirs.
 
 ### Per-Player Turn-End Detection
 
@@ -159,13 +160,14 @@ The provider's `currentTurnEnded` flag toggles to `true` on any of three turn-en
 - **Solo mode cap:** 4 players maximum. The `TeamPlayerListPanel` header shows `(N/4 selected)` in Solo mode.
 - **Team mode minimum:** 3 players. Team Count = 2 with 3 players gives [2,1] — the smallest valid "real teams" configuration with at least one true team of ≥2.
 - **Empty teams:** If a player count + team count combination would leave a team empty, the TEE OFF button stays disabled.
-- **Mulligan + Team mode:** Each player on a team has their own individual mulligan. Multiple players on the same team can each use their mulligan on the same hole if they all splashed.
+- **Mulligan + Team mode:** Each player on a team has their own individual mulligan. Multiple players on the same team can each use their mulligan on the same hole.
 - **Save/resume preserves shuffles:** The `holeTargets` and `holeImagePaths` arrays are serialized to JSON; a resumed game restores the exact same course layout.
 - **`totalTurns` increment:** `totalTurns[playerId]` increments exactly once per turn at the moment dart 1 is thrown (`if (game.dartsThrown[playerId] == 1) { ... }`). The variable Max Darts setting does NOT alter this rule.
 - **Hole names from images:** The displayed hole name follows the shuffled `holeImagePaths` assignment, not a fixed hole-name list. If hole 3's image is the Sunset Pier image, the displayed name is "Sunset Pier."
 
 ## Strategy Tips
 
-- **Save your mulligan** for a hole where all your teammates also splashed — on other holes a teammate's birdie covers for you.
+- **Spend it early or save it?** You can use your mulligan on any hole, but only once — burning it on an early bogey leaves nothing for a late Splash.
+- **A mulligan is a gamble:** the re-throw replaces your score even when it's worse. Re-throwing a par risks a bogey or a Splash.
 - **More Max Darts = more chances but slower play.** Max Darts 3 is fast and tense; Max Darts 6 is forgiving and longer.
-- **In Team mode,** watch whether your team already has a birdie before using your mulligan — if a teammate hit the target on dart 1, your Splash doesn't matter to the team score anyway.
+- **In Team mode,** watch whether your team already has a birdie before using your mulligan — if a teammate hit the target on dart 1, your score doesn't matter to the team score anyway.

@@ -23,8 +23,8 @@
    - Win condition evaluation: lowest total wins. **Ties stand** — every player/team at the lowest total is recorded in `winnerIds` / `winnerTeamIds` and every tied player receives a Win.
    - Team mode mechanics: best-ball aggregation (MIN of team player scores per hole)
    - Team mode hole progression: team-grouped rotation within holes
-   - Mulligan mechanics: per-player flag, single-use-per-game, replace Splash score, re-throw
-   - Skip Turn: records Splash, triggers mulligan eligibility
+   - Mulligan mechanics: per-player flag, single-use-per-game, offered after ANY score until spent, re-throw replaces the score even if worse, edits never refund
+   - Skip Turn: records Splash, offered the mulligan like any turn-end
    - Save/restore: holeTargets and holeImagePaths preserved across serialization
 
 2. **`tiki_golf_announcement_test.dart`** (36 tests)
@@ -228,7 +228,7 @@ flutter test
 - Active player panel shows team logo + team name + current player in Team mode
 - Scorecard rows per team with best-ball score + contributor name
 - Mulligan per-player in team mode: each player tracks own mulligan
-- Multiple players on same team can each use mulligan on same hole if all splashed
+- Multiple players on same team can each use mulligan on same hole
 - All players on winning team receive Win stat
 - Team total = sum of best-ball hole scores
 - Near Win (last hole) uses team name in announcement
@@ -335,4 +335,4 @@ Unlike all other games where the modal fires after exactly 3 darts, Tiki Golf's 
 The `hole_targets_vary_between_games_test.dart` asserts two consecutive games produce different target lists. This has a ~1-in-60-billion probability of false failure. If it fails, re-run.
 
 ### Mulligan Button State
-The Mulligan button appears only when Mulligan is ON AND a Splash just occurred AND the player hasn't used their mulligan. Tests that click USE MULLIGAN must first deliberately cause a Splash.
+The mulligan modal (USE MULLIGAN / NEXT PLAYER) appears at the end of EVERY turn — any score — when Mulligan is ON and the player hasn't used their mulligan. It covers the emulator's DARTS REMOVED button, so Mulligan-ON tests that end turns must decline via NEXT PLAYER (the `navigation/` and `results_screen/` `clickDartsRemoved` helpers do this). `gameplay/mulligan_non_splash_test.dart` covers the par/birdie offer.

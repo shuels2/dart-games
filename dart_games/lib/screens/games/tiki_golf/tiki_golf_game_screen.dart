@@ -97,6 +97,40 @@ class TikiGolfGameScreen extends StatefulWidget {
 
   @override
   State<TikiGolfGameScreen> createState() => _TikiGolfGameScreenState();
+
+  /// Modal title for a finished hole [score]: SPLASH! for a Splash, otherwise
+  /// the golf name the announcer uses (1 = BIRDIE!, 2 = PAR!, 3 = BOGEY!, …).
+  static String mulliganModalTitle(int score, int maxStrokes) {
+    if (score == maxStrokes + 1) return 'SPLASH!';
+    switch (score) {
+      case 1:
+        return 'BIRDIE!';
+      case 2:
+        return 'PAR!';
+      case 3:
+        return 'BOGEY!';
+      case 4:
+        return 'DOUBLE BOGEY!';
+      case 5:
+        return 'TRIPLE BOGEY!';
+      case 6:
+        return 'QUADRUPLE BOGEY!';
+      default:
+        return '$score STROKES!';
+    }
+  }
+
+  /// Modal subtitle for [playerName]'s finished hole [score].
+  static String mulliganModalSubtitle(
+      String playerName, int score, int maxStrokes) {
+    if (score == maxStrokes + 1) return '$playerName missed every dart';
+    return '$playerName took $score stroke${score == 1 ? '' : 's'}';
+  }
+
+  /// Body copy — warns that the re-throw REPLACES the score, even if worse.
+  static const mulliganModalBody =
+      'Re-throw this hole? You have ONE mulligan per game, '
+      'and your new score replaces this one, even if it\'s worse.';
 }
 
 class _TikiGolfGameScreenState extends State<TikiGolfGameScreen>
@@ -221,20 +255,23 @@ class _TikiGolfGameScreenState extends State<TikiGolfGameScreen>
     // hole-transition line. Gating on !isAtFinalHole lets rank 5 (score)
     // announce on the final hole's last dart instead, and _handleGameWon
     // then fires the victory line after takeout.
+    //
+    // While the mulligan modal is up the hole is NOT really complete — the
+    // player may still re-throw — so "On to hole N!" waits. The New Hole
+    // line still plays after takeout (onTakeoutFinished).
+    final mulliganOffered = game.isMulliganOfferedFor(throwerId);
     final holeComplete = currentTurnEnded &&
         !hasWinner &&
         game.isCurrentHoleComplete &&
-        !game.isAtFinalHole;
+        !game.isAtFinalHole &&
+        !mulliganOffered;
 
-    final mulliganAlreadyUsed =
-        (game.playerMulligansUsed[throwerId] ?? 0) == 1;
+    // The spoken reminder stays Splash-only. On any other score the normal
+    // score call plays and the modal itself is the prompt — otherwise every
+    // turn's score call would become a mulligan nag.
     final wasSplash =
         holeScore != null && holeScore == game.maxStrokes + 1;
-    final mulliganReminder = currentTurnEnded &&
-        wasSplash &&
-        game.mulliganEnabled &&
-        !mulliganAlreadyUsed &&
-        !holeComplete;
+    final mulliganReminder = mulliganOffered && wasSplash;
 
     String? scoreLabel;
     if (currentTurnEnded && holeScore != null) {
@@ -299,13 +336,14 @@ class _TikiGolfGameScreenState extends State<TikiGolfGameScreen>
       miss: miss,
     );
 
-    // ── Remove Darts: on turn-end, EXCEPT when the splash+mulligan modal is
-    //    about to appear. In that case the player must first pick Use
-    //    Mulligan (→ "Mulligan! Remove your darts and try again") or Next
-    //    Player (→ standard remove-darts fired from the button handler).
-    //    Firing the generic remove-darts line here would race with the
-    //    modal and confuse the player into skipping the mulligan choice.
-    if (currentTurnEnded && !mulliganReminder) {
+    // ── Remove Darts: on turn-end, EXCEPT when the mulligan modal is about
+    //    to appear (any score, while the mulligan is unused). In that case
+    //    the player must first pick Use Mulligan (→ "Mulligan! Remove your
+    //    darts and try again") or Next Player (→ standard remove-darts fired
+    //    from the button handler). Firing the generic remove-darts line here
+    //    would race with the modal and confuse the player into skipping the
+    //    mulligan choice.
+    if (currentTurnEnded && !mulliganOffered) {
       runAfter(const Duration(milliseconds: 1500), () {
         _audioQueue?.announceRemoveDarts(playerName);
       });
@@ -439,17 +477,10 @@ class _TikiGolfGameScreenState extends State<TikiGolfGameScreen>
     // (not after a fixed dart count). See asset_paths.md turn-management rule 3.
     final shouldPromptTakeout = currentTurnEnded || hasWinner; // line 218
 
-    // Splash+Mulligan modal variant conditions
-    final currentHoleIndex = game.currentHole - 1;
-    final currentHoleScore =
-        game.playerHoleScores[activePlayerId]?[currentHoleIndex];
-    final wasSplash = currentHoleScore == game.maxStrokes + 1;
-    final mulliganAlreadyUsed =
-        (game.playerMulligansUsed[activePlayerId] ?? 0) == 1;
-    final showMulliganModal = currentTurnEnded &&     // line 226
-        wasSplash &&
-        game.mulliganEnabled &&
-        !mulliganAlreadyUsed;
+    // Mulligan modal: shown at the end of every turn (any score) until the
+    // active player has spent their one mulligan.
+    final showMulliganModal =
+        activePlayerId != null && game.isMulliganOfferedFor(activePlayerId);
 
     // Current player name for remove-darts modal
     final currentPlayer = activePlayerId != null
@@ -534,19 +565,19 @@ class _TikiGolfGameScreenState extends State<TikiGolfGameScreen>
       playToTieConfig: (mockApi != null && !shouldPromptTakeout)
           ? PlayToTieButtonConfig.tikiGolf()
           : null,
-      // ── 4b. Splash + Mulligan modal (Tiki Golf takeout variant) — ABOVE
-      //    the emulator section. This modal does NOT rely on DARTS REMOVED:
+      // ── 4b. Mulligan modal (Tiki Golf takeout variant) — ABOVE the
+      //    emulator section. This modal does NOT rely on DARTS REMOVED:
       //    its own USE MULLIGAN / NEXT PLAYER / Edit Score buttons drive the
       //    flow. It must therefore block the emulator's DARTS REMOVED so the
-      //    user can't bypass the splash decision by tapping the emulator
+      //    user can't bypass the mulligan decision by tapping the emulator
       //    button underneath.
       extraOverlays: [
         if (shouldPromptTakeout && showMulliganModal)
-          _buildSplashMulliganModal(
+          _buildMulliganModal(
             game: game,
             provider: provider,
             playerProvider: playerProvider,
-            activePlayerId: activePlayerId!,
+            activePlayerId: activePlayerId,
             currentPlayerName: currentPlayerName,
           ),
       ],
@@ -1601,10 +1632,6 @@ class _TikiGolfGameScreenState extends State<TikiGolfGameScreen>
     );
   }
 
-  // ─── Splash + Mulligan modal (custom inline takeout variant) ─────────────────
-
-  /// Shown instead of the standard RemoveDartsModal when:
-  ///   currentTurnEnded && wasSplash && mulliganEnabled && !mulliganAlreadyUsed
   /// Display names for the players in THIS game, keyed by id.
   ///
   /// Saved-game tiles show these. Passing the whole roster listed people who
@@ -1616,13 +1643,21 @@ class _TikiGolfGameScreenState extends State<TikiGolfGameScreen>
     };
   }
 
-  Widget _buildSplashMulliganModal({
+  // ─── Mulligan modal (custom inline takeout variant) ──────────────────────────
+
+  /// Shown instead of the standard RemoveDartsModal at the end of EVERY turn
+  /// (any score) while the active player still has their mulligan — see
+  /// [TikiGolfGame.isMulliganOfferedFor].
+  Widget _buildMulliganModal({
     required TikiGolfGame game,
     required TikiGolfProvider provider,
     required PlayerProvider playerProvider,
     required String activePlayerId,
     required String currentPlayerName,
   }) {
+    final holeScore =
+        game.playerHoleScores[activePlayerId]?[game.currentHole - 1] ??
+            game.maxStrokes + 1;
     return Material(
       type: MaterialType.transparency,
       child: Container(
@@ -1639,9 +1674,9 @@ class _TikiGolfGameScreenState extends State<TikiGolfGameScreen>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Title: "SPLASH!"
+                // Title: "SPLASH!" / "PAR!" / "BOGEY!" …
                 Text(
-                  'SPLASH!',
+                  TikiGolfGameScreen.mulliganModalTitle(holeScore, game.maxStrokes),
                   style: GoogleFonts.boogaloo(
                     fontSize: 28,
                     color: _tropicalOrange,
@@ -1651,7 +1686,8 @@ class _TikiGolfGameScreenState extends State<TikiGolfGameScreen>
                 const SizedBox(height: 4),
                 // Subtitle
                 Text(
-                  '$currentPlayerName missed every dart',
+                  TikiGolfGameScreen.mulliganModalSubtitle(
+                      currentPlayerName, holeScore, game.maxStrokes),
                   style: GoogleFonts.boogaloo(
                     fontSize: 18,
                     color: _sandWhite,
@@ -1662,7 +1698,7 @@ class _TikiGolfGameScreenState extends State<TikiGolfGameScreen>
                 const SizedBox(height: 16),
                 // Body
                 Text(
-                  'Use your mulligan? You have ONE per game.',
+                  TikiGolfGameScreen.mulliganModalBody,
                   style: GoogleFonts.nunito(
                     fontSize: 14,
                     color: _sandWhite,
@@ -1767,7 +1803,7 @@ class _TikiGolfGameScreenState extends State<TikiGolfGameScreen>
                     onPressed: () {
                       // Fire the deferred remove-darts cue that the
                       // dispatch loop skipped while the modal was open —
-                      // the player has now chosen "lock in the splash",
+                      // the player has now chosen "lock in the score",
                       // so the standard end-of-turn instruction applies.
                       _audioQueue?.announceRemoveDarts(currentPlayerName);
                       // Record the Splash as final and advance

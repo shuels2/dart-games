@@ -767,16 +767,17 @@ void main() {
       expect(game.playerHoleScores[pid]![0], 1);
     });
 
-    test('8.2 Undoing a Splash gives the mulligan back', () {
+    test('8.2 Editing away a Splash does NOT give a spent mulligan back', () {
       final p = _makeSoloProvider(mulliganEnabled: true);
       final game = p.currentGame!;
       final pid = game.activePlayerId!;
       final target = game.holeTargets[0];
 
-      // Record a splash and mark mulligan as used
+      // Record a splash; the mulligan was already spent (e.g. on an earlier
+      // hole) — an edit must never refund it.
       _fillMisses(p);
       expect(game.playerHoleScores[pid]![0], game.maxStrokes + 1);
-      game.playerMulligansUsed[pid] = 1; // simulating mulligan was used
+      game.playerMulligansUsed[pid] = 1;
 
       // Edit to remove the splash
       p.editPlayerScore(
@@ -786,7 +787,7 @@ void main() {
       );
 
       expect(game.playerHoleScores[pid]![0], 1);
-      expect(game.playerMulligansUsed[pid], 0); // mulligan restored
+      expect(game.playerMulligansUsed[pid], 1); // still spent
     });
 
     test('8.3 Changing a birdie to a par updates totalForPlayer', () {

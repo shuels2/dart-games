@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dart_games/models/tiki_golf_game.dart';
 import 'package:dart_games/providers/tiki_golf_provider.dart';
+import 'package:dart_games/screens/games/tiki_golf/tiki_golf_game_screen.dart';
 
 // ─── Test Helpers ─────────────────────────────────────────────────────────────
 
@@ -389,18 +390,22 @@ void main() {
       expect(game.currentTurnEnded, isFalse);
     });
 
-    test('23. Mulligan not available after non-splash score', () {
+    test('23. Mulligan available after non-splash score (even a birdie)', () {
       final p = _makeSoloProvider(maxStrokes: 3, mulliganEnabled: true);
       final game = p.currentGame!;
       final pid = game.activePlayerId!;
+      final holeIndex = game.currentHole - 1;
 
-      // Hit target (not a splash)
+      // Hit target on dart 1 (birdie — not a splash)
       _throwHit(p);
+      expect(game.playerHoleScores[pid]![holeIndex], 1);
+      expect(game.isMulliganOfferedFor(pid), isTrue);
 
-      // useMulligan should not work (not a splash)
+      // useMulligan works on any score, not just a Splash
       p.useMulligan();
-      expect(game.playerMulligansUsed[pid], 0); // NOT used
-      expect(game.currentTurnEnded, isTrue); // turn still ended (hit)
+      expect(game.playerMulligansUsed[pid], 1); // used
+      expect(game.playerHoleScores[pid]![holeIndex], isNull); // cleared
+      expect(game.currentTurnEnded, isFalse); // re-throw
     });
 
     test('24. Mulligan: re-throw resets hole score for that player', () {
@@ -447,6 +452,239 @@ void main() {
       p.useMulligan();
       expect(game.playerHoleScores[pid]![holeIndex], 4); // unchanged
       expect(game.currentTurnEnded, isTrue); // still ended
+    });
+
+    // ── Mulligan offered on ANY hole / any score until spent ──────────────
+
+    test('26a. Mulligan available after a par and after a bogey', () {
+      for (final misses in [1, 2]) {
+        final p = _makeSoloProvider(maxStrokes: 3, mulliganEnabled: true);
+        final game = p.currentGame!;
+        final pid = game.activePlayerId!;
+        final holeIndex = game.currentHole - 1;
+
+        for (int i = 0; i < misses; i++) {
+          _throwMiss(p);
+        }
+        _throwHit(p);
+        expect(game.playerHoleScores[pid]![holeIndex], misses + 1);
+        expect(game.isMulliganOfferedFor(pid), isTrue);
+
+        p.useMulligan();
+        expect(game.playerMulligansUsed[pid], 1);
+        expect(game.playerHoleScores[pid]![holeIndex], isNull);
+        expect(game.dartsThrown[pid], 0);
+        expect(game.currentTurnEnded, isFalse);
+      }
+    });
+
+    test('26b. Re-throw REPLACES the original score even when worse', () {
+      final p = _makeSoloProvider(maxStrokes: 3, mulliganEnabled: true);
+      final game = p.currentGame!;
+      final pid = game.activePlayerId!;
+      final holeIndex = game.currentHole - 1;
+
+      // Par (2 strokes) ...
+      _throwMiss(p);
+      _throwHit(p);
+      expect(game.playerHoleScores[pid]![holeIndex], 2);
+
+      // ... mulligan, then a Splash on the re-throw
+      p.useMulligan();
+      _fillMissesForSplash(p);
+      expect(game.playerHoleScores[pid]![holeIndex], 4); // splash stands
+      expect(game.isMulliganOfferedFor(pid), isFalse); // spent
+      p.confirmTurnEnd();
+      expect(game.playerHoleScores[pid]![holeIndex], 4);
+      expect(game.totalForPlayer(pid), 4);
+    });
+
+    test('26c. Mulligan still offered on a later hole when unused so far', () {
+      final p = _makeSoloProvider(maxStrokes: 3, mulliganEnabled: true);
+      final game = p.currentGame!;
+
+      // Holes 1-5: p1 birdies and declines the mulligan (Next Player); p2
+      // birdies and declines too.
+      for (int hole = 1; hole <= 5; hole++) {
+        expect(game.currentHole, hole);
+        _throwHit(p);
+        expect(game.isMulliganOfferedFor('p1'), isTrue);
+        p.confirmTurnEnd();
+        _throwHit(p);
+        expect(game.isMulliganOfferedFor('p2'), isTrue);
+        p.confirmTurnEnd();
+      }
+
+      // Hole 6: bogey - still offered, and usable
+      expect(game.currentHole, 6);
+      _throwMiss(p);
+      _throwMiss(p);
+      _throwHit(p);
+      expect(game.isMulliganOfferedFor('p1'), isTrue);
+      p.useMulligan();
+      expect(game.playerMulligansUsed['p1'], 1);
+      expect(game.playerHoleScores['p1']![5], isNull);
+    });
+
+    test('26d. Once spent, the mulligan is never offered again', () {
+      final p = _makeSoloProvider(maxStrokes: 3, mulliganEnabled: true);
+      final game = p.currentGame!;
+
+      // Hole 1: p1 par -> mulligan -> birdie
+      _throwMiss(p);
+      _throwHit(p);
+      p.useMulligan();
+      _throwHit(p);
+      expect(game.playerHoleScores['p1']![0], 1);
+      expect(game.isMulliganOfferedFor('p1'), isFalse);
+      p.confirmTurnEnd();
+      _throwHit(p); // p2
+      p.confirmTurnEnd();
+
+      // Holes 2-9: p1 never offered; useMulligan is a no-op
+      for (int hole = 2; hole <= 9; hole++) {
+        expect(game.activePlayerId, 'p1');
+        _fillMissesForSplash(p);
+        expect(game.isMulliganOfferedFor('p1'), isFalse);
+        p.useMulligan();
+        expect(game.playerHoleScores['p1']![hole - 1], 4); // unchanged
+        expect(game.currentTurnEnded, isTrue);
+        p.confirmTurnEnd();
+        _throwHit(p); // p2
+        p.confirmTurnEnd();
+      }
+      expect(game.state, TikiGolfGameState.finished);
+    });
+
+    test('26e. Not offered mid-turn (turn has not ended yet)', () {
+      final p = _makeSoloProvider(maxStrokes: 3, mulliganEnabled: true);
+      final game = p.currentGame!;
+      final pid = game.activePlayerId!;
+
+      _throwMiss(p);
+      expect(game.currentTurnEnded, isFalse);
+      expect(game.isMulliganOfferedFor(pid), isFalse);
+      p.useMulligan();
+      expect(game.playerMulligansUsed[pid], 0);
+      expect(game.dartsThrown[pid], 1); // untouched
+    });
+
+    test('26f. Mulligan OFF: not offered after a par either', () {
+      final p = _makeSoloProvider(maxStrokes: 3, mulliganEnabled: false);
+      final game = p.currentGame!;
+      final pid = game.activePlayerId!;
+
+      _throwMiss(p);
+      _throwHit(p);
+      expect(game.isMulliganOfferedFor(pid), isFalse);
+      p.useMulligan();
+      expect(game.playerHoleScores[pid]![0], 2);
+      expect(game.currentTurnEnded, isTrue);
+    });
+
+    test('26g. Offered on the final turn of hole 9 (last-chance hole-in-one)',
+        () {
+      final p = _makeSoloProvider(maxStrokes: 3, mulliganEnabled: true);
+      final game = p.currentGame!;
+
+      // Both players birdie holes 1-8 (declining their mulligans) …
+      for (int hole = 1; hole <= 8; hole++) {
+        _throwHit(p);
+        p.confirmTurnEnd();
+        _throwHit(p);
+        p.confirmTurnEnd();
+      }
+      expect(game.currentHole, 9);
+
+      // … p1 birdies hole 9 → p2 needs a hole-in-one to tie.
+      _throwHit(p);
+      p.confirmTurnEnd();
+      expect(game.activePlayerId, 'p2');
+
+      _throwMiss(p);
+      _throwHit(p); // par on the very last turn of the game
+      expect(game.isMulliganOfferedFor('p2'), isTrue);
+      p.useMulligan();
+      expect(game.state, TikiGolfGameState.playing); // not finished yet
+      _throwHit(p); // hole-in-one on the re-throw
+      p.confirmTurnEnd();
+      expect(game.state, TikiGolfGameState.finished);
+      expect(game.totalForPlayer('p2'), 9);
+      expect(game.winnerIds, containsAll(['p1', 'p2'])); // tie
+    });
+
+    test('26h. Skip Turn result is offered a mulligan', () {
+      final p = _makeSoloProvider(maxStrokes: 3, mulliganEnabled: true);
+      final game = p.currentGame!;
+      final pid = game.activePlayerId!;
+
+      p.skipTurn();
+      expect(game.isMulliganOfferedFor(pid), isTrue);
+      p.useMulligan();
+      expect(game.playerMulligansUsed[pid], 1);
+      expect(game.currentTurnEnded, isFalse);
+    });
+
+    test('26i. Team mode: each player offered their own mulligan on a par',
+        () {
+      final p = _makeTeamProvider(
+        teamPlayers: {
+          'team_1': ['a1', 'a2'],
+          'team_2': ['b1'],
+        },
+        mulliganEnabled: true,
+      );
+      final game = p.currentGame!;
+      final first = game.activePlayerId!;
+
+      // First player: par -> uses mulligan -> birdie
+      _throwMiss(p);
+      _throwHit(p);
+      expect(game.isMulliganOfferedFor(first), isTrue);
+      p.useMulligan();
+      _throwHit(p);
+      p.confirmTurnEnd();
+
+      // Next player is offered their own mulligan after a par
+      final next = game.activePlayerId!;
+      expect(next, isNot(first));
+      _throwMiss(p);
+      _throwHit(p);
+      expect(game.isMulliganOfferedFor(next), isTrue);
+      expect(game.playerMulligansUsed[first], 1);
+      expect(game.playerMulligansUsed[next], 0);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════
+  // Mulligan modal text
+  // ═══════════════════════════════════════════════════════════════════
+
+  group('Mulligan modal text', () {
+    test('title names the score', () {
+      expect(TikiGolfGameScreen.mulliganModalTitle(1, 3), 'BIRDIE!');
+      expect(TikiGolfGameScreen.mulliganModalTitle(2, 3), 'PAR!');
+      expect(TikiGolfGameScreen.mulliganModalTitle(3, 3), 'BOGEY!');
+      expect(TikiGolfGameScreen.mulliganModalTitle(4, 3), 'SPLASH!');
+      expect(TikiGolfGameScreen.mulliganModalTitle(4, 6), 'DOUBLE BOGEY!');
+      expect(TikiGolfGameScreen.mulliganModalTitle(5, 6), 'TRIPLE BOGEY!');
+      expect(TikiGolfGameScreen.mulliganModalTitle(6, 6), 'QUADRUPLE BOGEY!');
+      expect(TikiGolfGameScreen.mulliganModalTitle(7, 6), 'SPLASH!');
+    });
+
+    test('subtitle: splash vs stroke count', () {
+      expect(TikiGolfGameScreen.mulliganModalSubtitle('Ann', 4, 3),
+          'Ann missed every dart');
+      expect(TikiGolfGameScreen.mulliganModalSubtitle('Ann', 1, 3),
+          'Ann took 1 stroke');
+      expect(TikiGolfGameScreen.mulliganModalSubtitle('Ann', 3, 3),
+          'Ann took 3 strokes');
+    });
+
+    test('body warns the re-throw replaces the score', () {
+      expect(TikiGolfGameScreen.mulliganModalBody, contains('ONE mulligan'));
+      expect(TikiGolfGameScreen.mulliganModalBody, contains('replaces'));
+      expect(TikiGolfGameScreen.mulliganModalBody, contains('worse'));
     });
   });
 
@@ -1216,7 +1454,7 @@ void main() {
       expect(game.playerMulligansUsed['a2'], 0);
     });
 
-    test('67. Mulligan available only on splash, regardless of teammates', () {
+    test('67. Mulligan availability is per-player, regardless of teammates', () {
       final p = _makeTeamProvider(
         teamPlayers: {
           'team_1': ['a1', 'a2'],
