@@ -83,14 +83,19 @@ String _rel(File f) =>
     f.path.replaceAll('\\', '/').split('$_specRoot/').last;
 
 void main() {
-  final specs = _specs();
+  // docs/research/ is gitignored, so the specs exist only on the machine
+  // that wrote them. Skip rather than fail anywhere else: a missing corpus
+  // is a checkout difference, not a spec problem.
+  final hasSpecs = Directory(_specRoot).existsSync();
+  final skip = hasSpecs ? null : '$_specRoot not present on this machine';
+  final specs = hasSpecs ? _specs() : <File>[];
 
-  test('there are specs to lint', () {
+  test('there are specs to lint', skip: skip, () {
     expect(specs, isNotEmpty,
         reason: 'No specs found under $_specRoot — has the path moved?');
   });
 
-  group('spec lint', () {
+  group('spec lint', skip: skip, () {
     test('every spec has a Definition of Done', () {
       final missing = <String>[];
       for (final f in specs) {
@@ -159,7 +164,7 @@ void main() {
     });
   });
 
-  group('spec-lint baseline hygiene', () {
+  group('spec-lint baseline hygiene', skip: skip, () {
     test('baseline entries all still exist', () {
       final present = specs.map(_rel).toSet();
       final ghosts = {..._noDefinitionOfDone, ..._definitionOfDoneNestedAsH3}
