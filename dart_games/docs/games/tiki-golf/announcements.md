@@ -72,7 +72,7 @@ When multiple announcements would fire for the same dart event, the MAX 2 announ
 3. **Mulligan Used** — After USE MULLIGAN tapped (Mulligan sound)
 4. **Par** — Hit on dart 2 (Ball Drop)
 5. **Bogey / Double Bogey / Triple Bogey / Quadruple Bogey** — Hit on dart 3 / 4 / 5 / 6 respectively (Putt). Per-stroke variant is selected from `holeScore`.
-6. **Splash + Mulligan Reminder** — `Splash! Use your mulligan?` when mulligan available (Tiki Chime) — replaces plain Splash announcement
+6. **Splash + Mulligan Reminder** — `Splash! Use your mulligan?` when mulligan available (Tiki Chime) — replaces plain Splash announcement. The mulligan is offered after ANY score, but this spoken reminder is Splash-only: after a birdie/par/bogey the normal score call plays and the on-screen modal is the prompt. While the modal is up, "Remove your darts" and "On to hole N!" are held back (Next Player fires Remove Darts; New Hole plays after takeout).
 7. **Splash (no mulligan)** — `Splash! {name} misses them all!` (Splash)
 8. **Near Win** — On last hole, leader's final announcement (Ukulele)
 9. **Hole Complete** — All players finished hole (Tiki Chime)

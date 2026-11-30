@@ -28,8 +28,18 @@ Future<void> throwDartViaMock(WidgetTester tester, int number,
 Future<void> throwMissViaMock(WidgetTester tester) =>
     DartThrowHelpers.throwMissViaMock(tester);
 
-Future<void> clickDartsRemoved(WidgetTester tester) =>
-    DartThrowHelpers.clickDartsRemoved(tester);
+/// Ends the turn. With Mulligan ON the mulligan modal now appears at the end
+/// of EVERY turn (any score) until the player spends it, and it covers the
+/// emulator's DARTS REMOVED button — so decline via NEXT PLAYER when it is up.
+Future<void> clickDartsRemoved(WidgetTester tester) async {
+  final nextPlayer = ElementFinders.getTikiGolfNextPlayerButton();
+  if (nextPlayer.evaluate().isNotEmpty) {
+    await tester.tap(nextPlayer);
+    await PumpSequences.simpleUpdate(tester);
+    return;
+  }
+  await DartThrowHelpers.clickDartsRemoved(tester);
+}
 
 Future<void> setupAndStartGame(
   WidgetTester tester, {

@@ -245,9 +245,9 @@ factory PlayToCompleteButtonConfig.tikiGolf() {
 
 ## Custom Components
 
-### Mulligan Modal Variant (Splash + Mulligan Available)
+### Mulligan Modal Variant (Mulligan Available)
 
-When a player Splashes AND Mulligan is ON AND the player has their mulligan available, the standard `RemoveDartsModal` is replaced with a custom variant that renders two action buttons instead of the default "DARTS REMOVED" button.
+At the end of EVERY turn (any score — Splash, bogey, par or birdie) when Mulligan is ON AND the player has not used their mulligan, the standard `RemoveDartsModal` is replaced with a custom variant that renders two action buttons instead of the default "DARTS REMOVED" button.
 
 **This is Tiki Golf's most significant UI deviation from the canonical pattern.**
 
@@ -257,9 +257,12 @@ When a player Splashes AND Mulligan is ON AND the player has their mulligan avai
 | Darts landed in: [hole theme image]   |
 | [Hole target illustration]             |
 |                                        |
-|  That was a Splash!                    |
-|  You have 1 mulligan remaining.        |
-|  Use it for a do-over?                 |
+|  SPLASH! / BIRDIE! / PAR! / BOGEY! ... |
+|  {name} missed every dart  — or —      |
+|  {name} took N strokes                 |
+|  Re-throw this hole? ONE mulligan per  |
+|  game; new score replaces this one,    |
+|  even if it's worse.                   |
 |                                        |
 |  [  USE MULLIGAN  ]  [ NEXT PLAYER ]  |
 |  (Lagoon Blue)         (Hibiscus Pink) |
@@ -268,20 +271,20 @@ When a player Splashes AND Mulligan is ON AND the player has their mulligan avai
 
 **Button actions:**
 - **USE MULLIGAN** → calls `provider.useMulligan(playerId)` → player re-throws Max Darts
-- **NEXT PLAYER** → calls `provider.confirmTurnEnd(playerId)` → Splash is final, advance turn
+- **NEXT PLAYER** → calls `provider.confirmTurnEnd(playerId)` → score is final, advance turn
 
 **Conditions for this variant:**
 ```dart
-final showMulliganVariant = provider.currentTurnEnded &&
-    provider.lastTurnWasSplash &&
-    game.mulliganEnabled &&
-    provider.playerMulliganAvailable[currentPlayerId] == true;
+// Single source of truth, shared with useMulligan() and the announcer:
+// mulliganEnabled && currentTurnEnded && hole score recorded &&
+// playerMulligansUsed[playerId] == 0  — any score qualifies.
+final showMulliganModal =
+    activePlayerId != null && game.isMulliganOfferedFor(activePlayerId);
 ```
 
 **Standard one-button takeout applies** when:
 - Mulligan is OFF
-- Player already used their mulligan (`playerMulliganAvailable[playerId] == false`)
-- Turn ended by target hit (not a Splash)
+- Player already used their mulligan (`playerMulligansUsed[playerId] == 1`)
 
 ### Dart Row with Variable Slots
 

@@ -41,7 +41,7 @@ Tiki Golf is a Lilo & Stitch-styled mini-golf dart game for 2-16 players. Every 
 
 - **Per-game randomization** — 9 hole target numbers and 9 hole theme images are both independently shuffled at game start; the same shuffle is preserved through save/resume
 - **Variable darts per turn** — Max Darts setting (3/4/5/6) controls how many darts each player throws per hole; the first game in this codebase with this mechanic
-- **Mulligan** — Optional per-player once-per-game re-throw that activates only after a Splash; triggers a custom pre-takeout modal variant (USE MULLIGAN vs NEXT PLAYER buttons)
+- **Mulligan** — Optional per-player once-per-game re-throw, offered at the end of every turn (any score) until spent; the re-throw replaces the score even if worse. Triggers a custom pre-takeout modal variant (USE MULLIGAN vs NEXT PLAYER buttons)
 - **Team best-ball scoring** — Each team's hole score is the minimum (best) of all its players' scores for that hole; entire team plays through before next team (real golf format)
 - **Random team distribution** — In Random assignment mode, team count and sizes are auto-derived from the selected player count using a precise distribution table (3-16 players → 2-4 teams)
 - **Golden Tiki trophy** — Solo winner is the Golden Tiki Champion; team winner is awarded to all players on the winning team (Target Tag pattern)

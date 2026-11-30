@@ -139,8 +139,8 @@ The overlay sits BEHIND all foreground UI (AppBar, panels, scorecard, dartboard 
 - **Text:** "Mulligan" in Boogaloo 14pt Sand White
 - **Badge:** "1x" badge in Tropical Orange `#FF8C42`, Boogaloo 12pt
 - **Shape:** `BorderRadius.circular(8)`
-- **State enabled:** Full opacity, active when Splash result + mulligan available
-- **State disabled:** 50% opacity when mulligan unavailable or not on Splash result
+- **State enabled:** Full opacity, active at turn-end (any score) while the mulligan is available
+- **State disabled:** 50% opacity mid-turn or once the mulligan is used
 
 ## Responsive Design Notes
 

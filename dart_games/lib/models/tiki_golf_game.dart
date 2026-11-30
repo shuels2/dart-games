@@ -250,6 +250,23 @@ class TikiGolfGame {
 
   bool get hasWinner => winnerId != null || winnerTeamId != null;
 
+  /// Whether [playerId] is being offered their mulligan right now.
+  ///
+  /// Offered at the end of EVERY turn, whatever the score — Splash, bogey,
+  /// par, even a birdie (a player chasing the leader may need a hole-in-one
+  /// on the last hole) — until the player has spent their one mulligan.
+  /// The re-throw's score always replaces the original, even if it is worse.
+  ///
+  /// The single source of truth for `useMulligan()`, the mulligan modal and
+  /// the announcement flags.
+  bool isMulliganOfferedFor(String playerId) {
+    if (!mulliganEnabled || !currentTurnEnded || hasWinner) return false;
+    if ((playerMulligansUsed[playerId] ?? 0) != 0) return false;
+    final holeIndex = currentHole - 1;
+    if (holeIndex < 0 || holeIndex >= 9) return false;
+    return playerHoleScores[playerId]?[holeIndex] != null;
+  }
+
   /// Sum of completed hole scores for [playerId].
   int totalForPlayer(String playerId) {
     final scores = playerHoleScores[playerId] ?? [];

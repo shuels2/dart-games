@@ -306,6 +306,27 @@ void main() {
         await simulateTakeout(tester);
       }
 
+      // Next player PARS (miss, then hit) — the mulligan is offered on every
+      // score until spent, so the modal appears titled "PAR!".
+      final p7Hole = ProviderHelpers.getTikiGolfCurrentHole(tester);
+      final p7Target = ProviderHelpers.getTikiGolfHoleTarget(tester, p7Hole);
+      await throwMissViaMock(tester);
+      await throwDartViaMock(tester, p7Target);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+
+      // --- Mulligan modal after a non-Splash score (PAR!) ---
+      await screenshot(binding, tester, '24b_team_game_par_mulligan_modal');
+      final nextPlayerBtn2 = ElementFinders.getTikiGolfNextPlayerButton();
+      if (nextPlayerBtn2.evaluate().isNotEmpty) {
+        await tester.tap(nextPlayerBtn2);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pump();
+      } else {
+        await simulateTakeout(tester);
+      }
+
       print('SCREENSHOT: === PART 7 COMPLETE ===');
 
       // ======================================================================

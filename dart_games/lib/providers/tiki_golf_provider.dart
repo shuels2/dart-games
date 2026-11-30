@@ -292,20 +292,14 @@ class TikiGolfProvider extends GameProviderBase<TikiGolfGame> {
     final playerId = game.activePlayerId;
     if (playerId == null) return;
 
-    // Preconditions:
-    // 1. Turn must have ended
-    if (!game.currentTurnEnded) return;
-    // 2. Mulligan must be enabled
-    if (!game.mulliganEnabled) return;
-    // 3. Player must not have used their mulligan
-    if ((game.playerMulligansUsed[playerId] ?? 0) != 0) return;
-    // 4. The current hole must be a Splash (maxStrokes + 1)
+    // Preconditions (turn ended with a recorded score, mulligan enabled and
+    // unused) live in the model so the screen and announcer agree with it.
+    // Any score qualifies — not just a Splash.
+    if (!game.isMulliganOfferedFor(playerId)) return;
     final holeIndex = game.currentHole - 1;
-    if (holeIndex < 0 || holeIndex >= 9) return;
-    final currentScore = game.playerHoleScores[playerId]?[holeIndex];
-    if (currentScore != game.maxStrokes + 1) return;
 
-    // Clear the hole score for this player
+    // Clear the hole score for this player — the re-throw replaces it, even
+    // if the re-throw scores worse.
     game.playerHoleScores[playerId]![holeIndex] = null;
     // Mark mulligan as used
     game.playerMulligansUsed[playerId] = 1;
@@ -553,7 +547,6 @@ class TikiGolfProvider extends GameProviderBase<TikiGolfGame> {
     if (!game.playerIds.contains(playerId)) return;
 
     final target = game.holeTargets[holeIndex];
-    final oldScore = game.playerHoleScores[playerId]?[holeIndex];
 
     // Replay darts to determine new score
     int? newScore;
@@ -574,13 +567,10 @@ class TikiGolfProvider extends GameProviderBase<TikiGolfGame> {
     game.playerHoleScores[playerId] ??= List.filled(9, null);
     game.playerHoleScores[playerId]![holeIndex] = newScore;
 
-    // If the old score was Splash and the new score isn't, and this is the
-    // current hole — give the mulligan back (edit removed the Splash).
-    if (oldScore == game.maxStrokes + 1 &&
-        newScore != game.maxStrokes + 1 &&
-        holeIndex == game.currentHole - 1) {
-      game.playerMulligansUsed[playerId] = 0;
-    }
+    // An edit never refunds a mulligan: once spent it stays spent. (The old
+    // "edit away a Splash → mulligan back" rule refunded mulligans spent on
+    // EARLIER holes, and lost its premise once the mulligan stopped being
+    // Splash-only.)
 
     // Update currentTurnEnded if this edit is for the current hole
     if (holeIndex == game.currentHole - 1 && game.activePlayerId == playerId) {
