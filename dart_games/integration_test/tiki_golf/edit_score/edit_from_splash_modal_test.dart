@@ -50,7 +50,7 @@ void main() {
             'Editing from the splash modal must reach the provider — a no-op '
             'onSubmit leaves the Splash score of 4 in place');
     // The mulligan is offered for ANY score until it is spent, so editing
-    // the Splash away keeps the modal up � now titled for the new score.
+    // the Splash away keeps the modal up — now titled for the new score.
     expect(ElementFinders.getTikiGolfUseMulliganButton(), findsOneWidget,
         reason: 'An unused mulligan stays offered after the edit, even on a '
             'birdie');
