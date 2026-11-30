@@ -3,7 +3,7 @@
 // Test Nav-4 — Change 2 non-default settings (Rounds=7, Quarter It=ON),
 //              add 2 players, play to completion, tap "CHANGE COURSE", assert
 //              menu shows: Rounds=7, Quarter It=ON, both players still selected.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:dart_games/services/mock_scolia_api_service.dart';

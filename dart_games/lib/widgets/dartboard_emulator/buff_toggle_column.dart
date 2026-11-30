@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'dartboard_emulator_config.dart';
 
 /// One row of data driving a single buff-toggle button.

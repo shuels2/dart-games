@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 // integration_test/treasure_divide/navigation/_helpers.dart
 //
 // Delegates to shared helpers for Treasure Divide navigation tests.

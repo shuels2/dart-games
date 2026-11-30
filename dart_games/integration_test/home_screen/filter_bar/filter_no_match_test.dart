@@ -20,7 +20,7 @@
 /// filter interaction PLUS an intermediate assertion after applying Race —
 /// the intermediate assertion both verifies Race actually applied and forces
 /// a full rebuild flush before the Light filter is applied.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:dart_games/constants/test_keys.dart';

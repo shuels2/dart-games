@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'games/game_menu_routes.dart';
 import 'package:provider/provider.dart';

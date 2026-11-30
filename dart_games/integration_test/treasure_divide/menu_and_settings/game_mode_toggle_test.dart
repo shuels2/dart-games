@@ -4,7 +4,7 @@
 //   - Default is SOLO (Team Assignment at 50% opacity)
 //   - Tapping TEAM segment switches to team mode (Team Assignment full opacity)
 //   - Toggling back to SOLO disables Team Assignment again
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 

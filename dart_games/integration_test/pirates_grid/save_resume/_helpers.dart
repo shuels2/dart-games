@@ -10,7 +10,7 @@ export '../../shared/ui_test_helpers.dart';
 export '../../shared/element_finders.dart';
 export '../../shared/save_resume_helpers.dart';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:dart_games/constants/test_keys.dart';
 import 'package:dart_games/widgets/resume_game_button.dart';
 

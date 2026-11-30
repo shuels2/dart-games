@@ -7,7 +7,7 @@
 //   - Switching back to SOLO disables it again
 //
 // Section 12B File 2 — Test 7 (team_assignment_disabled_in_solo)
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 

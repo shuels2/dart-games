@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A pill-shaped button that opens a menu of checkbox tiles for multi-select.
 ///

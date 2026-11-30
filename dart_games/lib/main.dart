@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'providers/dartboard_provider.dart';
@@ -291,7 +291,7 @@ class DartGamesApp extends StatelessWidget {
             brightness: Brightness.light,
           ),
           useMaterial3: true,
-          textTheme: _nunitoTextTheme(ThemeData.light().textTheme).copyWith(
+          textTheme: GoogleFonts.nunitoTextTheme().copyWith(
             // Hero Headers - Black (900), 32-40pt, negative letter spacing
             displayLarge: GoogleFonts.nunito(
               fontWeight: FontWeight.w900,
@@ -406,7 +406,7 @@ class DartGamesApp extends StatelessWidget {
             brightness: Brightness.dark,
           ),
           useMaterial3: true,
-          textTheme: _nunitoTextTheme(ThemeData.dark().textTheme).copyWith(
+          textTheme: GoogleFonts.nunitoTextTheme(ThemeData.dark().textTheme).copyWith(
             // Hero Headers - Black (900), 32-40pt, negative letter spacing
             displayLarge: GoogleFonts.nunito(
               fontWeight: FontWeight.w900,
@@ -534,27 +534,3 @@ class DartGamesApp extends StatelessWidget {
     );
   }
 }
-
-/// Applies Nunito to every style of [base].
-///
-/// Mirrors `GoogleFonts.nunitoTextTheme()`, which since google_fonts 9 returns
-/// the `TextTheme` from the standalone `material_ui` package — a different
-/// type from Flutter's own `TextTheme` that `ThemeData` does not accept.
-/// `TextStyle` is shared, so mapping each style keeps every weight loading.
-TextTheme _nunitoTextTheme(TextTheme base) => TextTheme(
-      displayLarge: GoogleFonts.nunito(textStyle: base.displayLarge),
-      displayMedium: GoogleFonts.nunito(textStyle: base.displayMedium),
-      displaySmall: GoogleFonts.nunito(textStyle: base.displaySmall),
-      headlineLarge: GoogleFonts.nunito(textStyle: base.headlineLarge),
-      headlineMedium: GoogleFonts.nunito(textStyle: base.headlineMedium),
-      headlineSmall: GoogleFonts.nunito(textStyle: base.headlineSmall),
-      titleLarge: GoogleFonts.nunito(textStyle: base.titleLarge),
-      titleMedium: GoogleFonts.nunito(textStyle: base.titleMedium),
-      titleSmall: GoogleFonts.nunito(textStyle: base.titleSmall),
-      bodyLarge: GoogleFonts.nunito(textStyle: base.bodyLarge),
-      bodyMedium: GoogleFonts.nunito(textStyle: base.bodyMedium),
-      bodySmall: GoogleFonts.nunito(textStyle: base.bodySmall),
-      labelLarge: GoogleFonts.nunito(textStyle: base.labelLarge),
-      labelMedium: GoogleFonts.nunito(textStyle: base.labelMedium),
-      labelSmall: GoogleFonts.nunito(textStyle: base.labelSmall),
-    );

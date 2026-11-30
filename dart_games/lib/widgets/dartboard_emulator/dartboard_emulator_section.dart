@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../interactive_dartboard.dart';
 import 'dartboard_emulator_controller.dart';
 import 'dartboard_emulator_config.dart';

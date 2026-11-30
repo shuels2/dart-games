@@ -9,7 +9,7 @@
 //   - provider.hasWinner == true (game ended)
 //   - winnerTeamIds.length >= 2 (multi-crew tie)
 //   - every crew's totalForTeam IS the same value
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 

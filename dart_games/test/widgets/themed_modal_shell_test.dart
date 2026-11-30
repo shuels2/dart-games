@@ -1,7 +1,7 @@
 // WS03 §3.7. Four modals each carried the same chrome stack. These tests pin
 // the shared values, because the failure mode of drift is two modals looking
 // subtly different on the same screen — which no functional test would catch.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dart_games/widgets/themed_modal_shell.dart';
 

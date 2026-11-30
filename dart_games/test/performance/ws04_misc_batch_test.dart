@@ -4,7 +4,7 @@
 // rendered frame. Each group states the waste it removes, because the fix is
 // invisible from the outside — these all make the app do LESS, and a
 // regression would simply be slow rather than wrong.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dart_games/models/dartboard.dart';
 import 'package:dart_games/models/player.dart';

@@ -12,7 +12,7 @@
 // is Tropical Orange, not its Lagoon Blue accent; Carnival's icon is 56px
 // where everyone else uses 48) and flattening them into the theme would
 // change what the app looks like.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:dart_games/theme/game_theme.dart';

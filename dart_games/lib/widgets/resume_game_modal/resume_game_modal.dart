@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../themed_modal_shell.dart';
 import '../../constants/test_keys.dart';

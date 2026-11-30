@@ -5,7 +5,7 @@
 //   - Disabled with 1 player
 //   - Enabled with 2 players (Solo minimum)
 //   - Disabled again after deselecting one player back to 1
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Full-bleed background art for a game screen, with the decoded raster
 /// bounded and an optional brand wash on top.

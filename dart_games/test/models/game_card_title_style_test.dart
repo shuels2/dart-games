@@ -5,7 +5,7 @@
 // method. The styles now live in the registry, so they can be asserted.
 //
 // The values below were captured from the ternary BEFORE it was deleted.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:dart_games/constants/game_filter_registry.dart';
