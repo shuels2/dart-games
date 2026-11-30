@@ -10,10 +10,10 @@ dependencies:
   shelf: ^1.4.1
   shelf_router: ^1.1.4
   shelf_static: ^1.1.2
-  sqlite3: ^2.4.6
+  sqlite3: ^3.9.2
   path: ^1.9.0
   uuid: ^4.4.2
-  mime: ^1.0.6
+  mime: ^2.1.0
   args: ^2.5.0
   # Used to canonicalize uploaded player photos to a 512x512 1:1 square so
   # all avatars render consistently in the circular ClipOval and mediapipe

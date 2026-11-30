@@ -172,7 +172,6 @@ Future<void> _preloadFonts() async {
   GoogleFonts.montserrat(fontWeight: FontWeight.w300);
   GoogleFonts.montserrat(fontWeight: FontWeight.w500);
   GoogleFonts.montserrat(fontWeight: FontWeight.w900);
-  GoogleFonts.robotoCondensed(fontWeight: FontWeight.w300);
 
   // Preload Target Tag fonts
   GoogleFonts.fredoka(fontWeight: FontWeight.w400);
@@ -220,7 +219,7 @@ Future<void> _preloadFonts() async {
   // Only the app's base font blocks the first frame. The game display fonts
   // are requested above and awaited in the background: nothing on the home
   // screen needs them, and the splash gives them ~1s of head start before any
-  // game screen can be reached. Awaiting all 17 families here delayed first
+  // game screen can be reached. Awaiting every family here delayed first
   // paint by the slowest of them.
   await GoogleFonts.pendingFonts([GoogleFonts.nunito()]);
 
@@ -229,7 +228,6 @@ Future<void> _preloadFonts() async {
     GoogleFonts.bangers(),
     GoogleFonts.luckiestGuy(),
     GoogleFonts.montserrat(),
-    GoogleFonts.robotoCondensed(),
     GoogleFonts.fredoka(),
     GoogleFonts.creepster(),
     GoogleFonts.pirataOne(),
@@ -293,7 +291,7 @@ class DartGamesApp extends StatelessWidget {
             brightness: Brightness.light,
           ),
           useMaterial3: true,
-          textTheme: GoogleFonts.nunitoTextTheme().copyWith(
+          textTheme: _nunitoTextTheme(ThemeData.light().textTheme).copyWith(
             // Hero Headers - Black (900), 32-40pt, negative letter spacing
             displayLarge: GoogleFonts.nunito(
               fontWeight: FontWeight.w900,
@@ -408,7 +406,7 @@ class DartGamesApp extends StatelessWidget {
             brightness: Brightness.dark,
           ),
           useMaterial3: true,
-          textTheme: GoogleFonts.nunitoTextTheme(ThemeData.dark().textTheme).copyWith(
+          textTheme: _nunitoTextTheme(ThemeData.dark().textTheme).copyWith(
             // Hero Headers - Black (900), 32-40pt, negative letter spacing
             displayLarge: GoogleFonts.nunito(
               fontWeight: FontWeight.w900,
@@ -536,3 +534,27 @@ class DartGamesApp extends StatelessWidget {
     );
   }
 }
+
+/// Applies Nunito to every style of [base].
+///
+/// Mirrors `GoogleFonts.nunitoTextTheme()`, which since google_fonts 9 returns
+/// the `TextTheme` from the standalone `material_ui` package — a different
+/// type from Flutter's own `TextTheme` that `ThemeData` does not accept.
+/// `TextStyle` is shared, so mapping each style keeps every weight loading.
+TextTheme _nunitoTextTheme(TextTheme base) => TextTheme(
+      displayLarge: GoogleFonts.nunito(textStyle: base.displayLarge),
+      displayMedium: GoogleFonts.nunito(textStyle: base.displayMedium),
+      displaySmall: GoogleFonts.nunito(textStyle: base.displaySmall),
+      headlineLarge: GoogleFonts.nunito(textStyle: base.headlineLarge),
+      headlineMedium: GoogleFonts.nunito(textStyle: base.headlineMedium),
+      headlineSmall: GoogleFonts.nunito(textStyle: base.headlineSmall),
+      titleLarge: GoogleFonts.nunito(textStyle: base.titleLarge),
+      titleMedium: GoogleFonts.nunito(textStyle: base.titleMedium),
+      titleSmall: GoogleFonts.nunito(textStyle: base.titleSmall),
+      bodyLarge: GoogleFonts.nunito(textStyle: base.bodyLarge),
+      bodyMedium: GoogleFonts.nunito(textStyle: base.bodyMedium),
+      bodySmall: GoogleFonts.nunito(textStyle: base.bodySmall),
+      labelLarge: GoogleFonts.nunito(textStyle: base.labelLarge),
+      labelMedium: GoogleFonts.nunito(textStyle: base.labelMedium),
+      labelSmall: GoogleFonts.nunito(textStyle: base.labelSmall),
+    );
