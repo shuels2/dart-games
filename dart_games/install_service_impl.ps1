@@ -136,7 +136,11 @@ try {
     if ($python) { Write-Info "Sidecar Python: $python" }
     else { Write-Warn 'no Python found - face landmarks will report python-not-found until Python 3.9+ is installed and this installer is re-run.' }
 
+    # Attribute values: full escaping (quotes too). Element text: & < >
+    # only - the same as kiosk_tools.psm1, so a rollback that rewrites
+    # <arguments> produces the same bytes the installer wrote.
     $e = { param($s) [System.Security.SecurityElement]::Escape($s) }
+    $t = { param($s) ConvertTo-XmlText $s }
     $arguments = "--port $port --web-root `"$webRoot`" --data-dir `"$dataDir`" --db-path `"$(Join-Path $dataDir 'dart_games.db')`" --sidecar-dir `"$($paths.SidecarDir)`""
     $xml = New-Object System.Collections.Generic.List[string]
     $xml.Add('<?xml version="1.0" encoding="UTF-8"?>')
@@ -146,20 +150,20 @@ try {
     $xml.Add("  <description>Dart Games backend + Flutter web app on port $port.</description>")
     if ($python) { $xml.Add("  <env name=`"DART_GAMES_PYTHON`" value=`"$(& $e $python)`" />") }
     if ($site) { $xml.Add("  <env name=`"PYTHONPATH`" value=`"$(& $e $site)`" />") }
-    $xml.Add("  <executable>$(& $e $paths.BundleExe)</executable>")
-    $xml.Add("  <arguments>$(& $e $arguments)</arguments>")
-    $xml.Add("  <workingdirectory>$(& $e $paths.ServerDir)</workingdirectory>")
+    $xml.Add("  <executable>$(& $t $paths.BundleExe)</executable>")
+    $xml.Add("  <arguments>$(& $t $arguments)</arguments>")
+    $xml.Add("  <workingdirectory>$(& $t $paths.ServerDir)</workingdirectory>")
     $xml.Add('  <startmode>Automatic</startmode>')
     $xml.Add('  <onfailure action="restart" delay="5 sec"/>')
     $xml.Add('  <log mode="roll-by-size">')
     $xml.Add('    <sizeThreshold>10240</sizeThreshold>')
     $xml.Add('    <keepFiles>5</keepFiles>')
     $xml.Add('  </log>')
-    $xml.Add("  <logpath>$(& $e $logDir)</logpath>")
+    $xml.Add("  <logpath>$(& $t $logDir)</logpath>")
     $xml.Add('  <serviceaccount>')
-    $xml.Add("    <domain>$(& $e $domain)</domain>")
-    $xml.Add("    <user>$(& $e $account)</user>")
-    $xml.Add("    <password>$(& $e $password)</password>")
+    $xml.Add("    <domain>$(& $t $domain)</domain>")
+    $xml.Add("    <user>$(& $t $account)</user>")
+    $xml.Add("    <password>$(& $t $password)</password>")
     $xml.Add('    <allowservicelogon>true</allowservicelogon>')
     $xml.Add('  </serviceaccount>')
     $xml.Add('</service>')

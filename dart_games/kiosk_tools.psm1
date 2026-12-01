@@ -75,7 +75,9 @@ function Write-ServiceXml($Paths, [string]$Text) {
 # Values in the XML are XML-escaped (&amp; etc.); paths rarely need it, but
 # decode/encode so a path with '&' survives.
 function ConvertFrom-XmlText([string]$s) { return [System.Net.WebUtility]::HtmlDecode($s) }
-function ConvertTo-XmlText([string]$s) { return [System.Security.SecurityElement]::Escape($s) }
+# Element text only needs & < > escaped. Leaving quotes alone keeps a
+# rewritten <arguments> byte-identical to what install wrote.
+function ConvertTo-XmlText([string]$s) { return $s.Replace('&', '&amp;').Replace('<', '&lt;').Replace('>', '&gt;') }
 
 function Get-ServiceConfig($Paths) {
     $x = Read-ServiceXml $Paths
@@ -349,8 +351,28 @@ function Get-DbInfo([string]$DbPath, [string[]]$ExeCandidates) {
 function Copy-Tree([string]$From, [string]$To) {
     # /MIR makes $To an exact copy (deletes extras). Robocopy exit codes
     # below 8 are success.
-    $null = & robocopy $From $To /MIR /R:2 /W:2 /NFL /NDL /NJH /NJS /NP
+    # /R:15 /W:2: a file can be locked for a few seconds right after it was
+    # read (antivirus scanning a just-copied exe) - wait it out.
+    $null = & robocopy $From $To /MIR /R:15 /W:2 /NFL /NDL /NJH /NJS /NP
     if ($LASTEXITCODE -ge 8) { throw "copy failed (robocopy $LASTEXITCODE): $From -> $To" }
+}
+
+# Copies one file, skipping it when the destination is already identical
+# (the update never touches server\bin, so restoring the old exe usually
+# needs no copy at all) and retrying for ~30 s while it is locked.
+function Copy-FileSafely([string]$From, [string]$To) {
+    if (Test-Path -LiteralPath $To) {
+        $a = Get-Item -LiteralPath $From; $b = Get-Item -LiteralPath $To
+        if ($a.Length -eq $b.Length -and
+            (Get-FileHash -LiteralPath $From).Hash -eq (Get-FileHash -LiteralPath $To).Hash) { return }
+    }
+    for ($i = 1; ; $i++) {
+        try { Copy-Item -LiteralPath $From -Destination $To -Force; return }
+        catch {
+            if ($i -ge 15) { throw }
+            Start-Sleep -Seconds 2
+        }
+    }
 }
 
 function Get-TreeStats([string]$Dir) {
@@ -503,8 +525,9 @@ function Restore-KioskBackup($Paths, [string]$Dir, [switch]$RestoreData) {
         Copy-Tree (Join-Path $Dir 'exe') $m.exeHome
     } elseif ($m.exeKind -eq 'files') {
         New-Item -ItemType Directory -Force -Path $m.exeHome | Out-Null
-        Get-ChildItem -LiteralPath (Join-Path $Dir 'exe') -File |
-            Copy-Item -Destination $m.exeHome -Force
+        foreach ($f in Get-ChildItem -LiteralPath (Join-Path $Dir 'exe') -File) {
+            Copy-FileSafely $f.FullName (Join-Path $m.exeHome $f.Name)
+        }
     } else {
         throw 'this backup has no server program to restore'
     }

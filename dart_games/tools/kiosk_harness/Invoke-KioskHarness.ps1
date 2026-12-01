@@ -491,6 +491,8 @@ function Invoke-Scenario([string]$Name) {
         }
         'prune' {
             $k = New-FakeKiosk 'kiosk prune' 'true'
+            # service_backup.ps1 only exists in the new code.
+            Invoke-Checked 'fast-forward' { git -C $k.Dir merge -q --ff-only origin/master }
             Stop-FakeService $k.Dir
             $env:DART_GAMES_KIOSK_HARNESS = '1'
             try {
