@@ -263,6 +263,16 @@ function Get-ServerSnapshot([int]$Port, [switch]$WithSidecar) {
         $h = Get-Json "$base/api/v1/health" 5
         if ($h.PSObject.Properties['build']) { $snap.Build = $h.build; $snap.Commit = $h.commit }
     } catch { }
+    if (-not $snap.Build) {
+        # Older servers (build 918) don't report the build in /health, but
+        # every update stamps build_number.txt into the web root, and both
+        # old and new servers serve it as a static file.
+        try {
+            $t = (Invoke-WebRequest -Uri "$base/build_number.txt" -UseBasicParsing -TimeoutSec 5).Content
+            if ($t -is [byte[]]) { $t = [Text.Encoding]::ASCII.GetString($t) }
+            if ("$t".Trim() -match '^\d+$|^dev$') { $snap.Build = "$t".Trim() }
+        } catch { }
+    }
     try {
         $app = Invoke-WebRequest -Uri "$base/" -UseBasicParsing -TimeoutSec 5
         $snap.WebOk = ($app.StatusCode -eq 200 -and $app.Content -match 'flutter')

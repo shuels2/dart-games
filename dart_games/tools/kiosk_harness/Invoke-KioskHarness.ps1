@@ -46,6 +46,8 @@ $scenarios = [ordered]@{
     'bridge-false'     = 'Old updater, autocrlf=false (prebuilt)'
     'bridge-input'     = 'Old updater, autocrlf=input (prebuilt)'
     'bridge-negative'  = 'Negative control: no .gitattributes exception, autocrlf=false'
+    'utf8-crlf'        = 'Old updater in a UTF-8 console (chcp 65001), CRLF checkout'
+    'utf8-lf'          = 'Old updater, UTF-8 console + LF checkout: build 918 itself misreads - must stop untouched'
     'fail-pull'        = 'Step 1: pull fails (dirty tree) - service untouched'
     'fail-preflight'   = 'Step 3: preflight fails - service untouched'
     'fail-flutter'     = 'Step 4: Flutter SDK step fails - service untouched'
@@ -63,6 +65,8 @@ $scenarios = [ordered]@{
     'flutter-spaces'   = 'check_flutter_version.ps1 with an SDK path containing spaces'
 }
 if ($List) { $scenarios.GetEnumerator() | ForEach-Object { '{0,-16} {1}' -f $_.Key, $_.Value }; exit 0 }
+# `-File` passes "a,b" as ONE string: split on commas.
+$Scenario = @($Scenario | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $run = if ($Scenario -contains 'all') { @($scenarios.Keys) } else { $Scenario }
 foreach ($s in $run) { if (-not $scenarios.Contains($s)) { throw "unknown scenario '$s' (use -List)" } }
 
@@ -253,22 +257,39 @@ function Get-ServedBuild($K) {
 
 # Runs a batch file the way an operator would, with Enter piped in for the
 # branch menu. Returns exit code + output.
-function Invoke-KioskBat($K, [string]$Bat, [string]$BatArgs = '', [hashtable]$Env = @{}, [int]$TimeoutSec = 1500) {
+# Runs in its OWN (hidden) console, like a double-click, so it gets the
+# system's default console code page rather than whatever the calling
+# shell uses. -CodePage forces one (chcp) for the code-page scenarios.
+function Invoke-KioskBat($K, [string]$Bat, [string]$BatArgs = '', [hashtable]$Env = @{}, [int]$TimeoutSec = 1500, [int]$CodePage = 0) {
     $in = Join-Path $Root 'enter.txt'
     [IO.File]::WriteAllText($in, "`r`n`r`n`r`n")
     $out = Join-Path $Root "out $([guid]::NewGuid().ToString('N').Substring(0,6)).txt"
     $saved = @{}
     $vars = @{ DART_GAMES_KIOSK_HARNESS = '1'; DART_GAMES_NO_PAUSE = '1'; PATH = "$shims;$env:PATH" } + $Env
     foreach ($name in $vars.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $vars[$name]) }
+    Write-Host "    run   $Bat $BatArgs (net resolves to: $((Get-Command net -ErrorAction SilentlyContinue).Source))"
     try {
-        $p = Start-Process -FilePath 'cmd.exe' -ArgumentList "/c `"`"$(Join-Path $K.Kd $Bat)`" $BatArgs`"" `
+        $chcp = if ($CodePage) { "chcp $CodePage >nul & " } else { '' }
+        $p = Start-Process -FilePath 'cmd.exe' -ArgumentList "/c `"$chcp`"$(Join-Path $K.Kd $Bat)`" $BatArgs`"" `
             -WorkingDirectory $K.Kd -RedirectStandardInput $in -RedirectStandardOutput $out `
-            -RedirectStandardError "$out.err" -NoNewWindow -PassThru
+            -RedirectStandardError "$out.err" -WindowStyle Hidden -PassThru
         $null = $p.Handle   # without this, ExitCode is empty after the exit
-        if (-not $p.WaitForExit($TimeoutSec * 1000)) {
-            & taskkill /PID $p.Id /T /F 2>$null | Out-Null
-            $code = 'timeout'
-        } else { $code = $p.ExitCode }
+        # The OLD update_service.bat stops at `pause <CON` on its error
+        # paths, which waits for a key forever. Stop as soon as it asks.
+        $deadline = (Get-Date).AddSeconds($TimeoutSec)
+        $code = $null
+        while ($null -eq $code) {
+            if ($p.WaitForExit(2000)) { $code = $p.ExitCode; break }
+            $sofar = if (Test-Path $out) { Get-Content -Raw $out -ErrorAction SilentlyContinue } else { '' }
+            if ($sofar -match 'Press any key to continue') {
+                Start-Sleep -Seconds 1
+                & taskkill /PID $p.Id /T /F 2>$null | Out-Null
+                $code = 'paused'
+            } elseif ((Get-Date) -gt $deadline) {
+                & taskkill /PID $p.Id /T /F 2>$null | Out-Null
+                $code = 'timeout'
+            }
+        }
     } finally {
         foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
     }
@@ -289,7 +310,11 @@ function Invoke-Rollback($K, [string]$Answers) {
     try {
         $p = Start-Process -FilePath 'powershell' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
             "`"$(Join-Path $K.Kd 'service_backup.ps1')`"", '-RepoDir', "`"$($K.Kd)`"", '-Action', 'Rollback') `
-            -RedirectStandardInput $in -RedirectStandardOutput $out -NoNewWindow -Wait -PassThru
+            -RedirectStandardInput $in -RedirectStandardOutput $out -NoNewWindow -PassThru
+        # Not -Wait: that waits for the whole process tree, and the restarted
+        # (fake) service is a descendant that keeps running.
+        $null = $p.Handle
+        if (-not $p.WaitForExit(300000)) { & taskkill /PID $p.Id /T /F 2>$null | Out-Null }
     } finally { Remove-Item Env:DART_GAMES_KIOSK_HARNESS -ErrorAction SilentlyContinue }
     return [pscustomobject]@{ Code = $p.ExitCode; Text = (Get-Content -Raw $out) }
 }
@@ -321,7 +346,7 @@ function Assert-Untouched($K, $R) {
 }
 
 function Assert-RolledBack($K, $R) {
-    Check ($R.Code -ne 0 -and $R.Code -ne 'timeout') "updater reported failure (exit $($R.Code))"
+    Check ($R.Code -ne 0 -and $R.Code -ne 'timeout' -and $R.Code -ne 'paused') "updater reported failure (exit $($R.Code))"
     Check ((Get-LastUpdate $K) -match 'rolled back to build 918') 'last_update.txt says rolled back to 918'
     Check ((Get-ServedBuild $K) -eq '918') 'serving build 918 again'
     Check (Test-BytesEqual (Get-Xml $K) $K.XmlBytes) 'service XML byte-identical to before the update'
@@ -379,6 +404,27 @@ function Invoke-Scenario([string]$Name) {
             $same = Test-BytesEqual (Get-PrefixBytes (Join-Path $k.Kd 'update_service.bat')) $k.PrefixBytes
             Check (-not $same) 'without the exception the prefix bytes CHANGE across the pull (LF -> CRLF)'
             Write-Host "    note  without the exception: exit $($r.Code); last_update: $(((Get-LastUpdate $k) -split "`n" | Select-String 'Result') -join '')"
+            return $k
+        }
+        'utf8-crlf' {
+            $k = New-FakeKiosk 'kiosk utf8 crlf' 'true'
+            $r = Invoke-KioskBat $k 'update_service.bat' -Env $pre -CodePage 65001
+            Check (Test-BytesEqual (Get-PrefixBytes (Join-Path $k.Kd 'update_service.bat')) $k.PrefixBytes) 'FROZEN prefix bytes identical before and after the pull'
+            Assert-Updated $k $r
+            return $k
+        }
+        'utf8-lf' {
+            # cmd.exe in code page 65001 miscounts its position in an
+            # LF-only batch file containing multi-byte characters - and build
+            # 918's update_service.bat has some. That old script then fails
+            # its own admin check before doing anything. Nothing we ship can
+            # change the old file; this proves the combination is SAFE: the
+            # kiosk is left exactly as it was.
+            $k = New-FakeKiosk 'kiosk utf8 lf' 'false'
+            $r = Invoke-KioskBat $k 'update_service.bat' -Env $pre -CodePage 65001 -TimeoutSec 120
+            Check ($r.Code -ne 0) "the old script stopped (exit $($r.Code))"
+            Check ((git -C $k.Dir rev-parse --short HEAD).Trim() -eq $OldCommit) 'no pull happened'
+            Assert-Untouched $k $r
             return $k
         }
         'fail-pull' {
