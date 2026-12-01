@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/args.dart';
@@ -5,6 +6,9 @@ import 'package:path/path.dart' as p;
 import 'package:shelf/shelf_io.dart' as shelf_io;
 
 import 'package:dart_games_server/database/database.dart';
+import 'package:dart_games_server/database/database_info.dart';
+import 'package:dart_games_server/database/migration.dart';
+import 'package:dart_games_server/services/face_landmarks_service.dart';
 import 'package:dart_games_server/database/database_registry.dart';
 import 'package:dart_games_server/server_app.dart';
 
@@ -29,9 +33,36 @@ void main(List<String> args) async {
       negatable: false,
       help: 'Let /api/v1/test/reset wipe the default database (requests '
           'without X-DB-Session). Needs --enable-test-routes.',
+    )
+    ..addOption(
+      'sidecar-dir',
+      help: 'Folder holding mediapipe_sidecar.py and face_landmarker.task. '
+          'Checked first; the kiosk service passes server/python.',
+    )
+    ..addOption(
+      'print-db-info',
+      valueHelp: 'db-file',
+      help: 'Print JSON facts about a database file (schema version, '
+          'integrity, row counts) and exit. Opens it read-only and runs no '
+          'migration. Used by the kiosk backup and rollback scripts.',
     );
 
-  final results = parser.parse(args);
+  final ArgResults results;
+  try {
+    results = parser.parse(args);
+  } on FormatException catch (e) {
+    stderr.writeln('ERROR: ${e.message}');
+    stderr.writeln(parser.usage);
+    exit(64);
+  }
+
+  final infoPath = results['print-db-info'] as String?;
+  if (infoPath != null) {
+    final info = readDatabaseInfo(infoPath);
+    print(const JsonEncoder.withIndent('  ').convert(info));
+    exit(info.containsKey('error') ? 2 : 0);
+  }
+
   final port = int.parse(results['port'] as String);
   final dataDir = results['data-dir'] as String;
   final dbPath = (results['db-path'] as String?) ?? '$dataDir/dart_games.db';
@@ -42,8 +73,25 @@ void main(List<String> args) async {
   Directory('$dataDir/music').createSync(recursive: true);
   Directory('$dataDir/photos').createSync(recursive: true);
 
+  final sidecarDir = results['sidecar-dir'] as String?;
+  if (sidecarDir != null) {
+    FaceLandmarksService.instance.configureSidecarDir(p.absolute(sidecarDir));
+    print('Face-landmarks sidecar folder: ${p.absolute(sidecarDir)}');
+  }
+
   // Initialize database and registry.
-  final database = Database(dbPath);
+  final Database database;
+  try {
+    database = Database(dbPath);
+  } on SchemaTooNewException catch (e) {
+    // Exit non-zero so the kiosk service shows as failed and the updater's
+    // health check rolls back, instead of running an old program on data
+    // it does not understand.
+    stderr.writeln('');
+    stderr.writeln('*** REFUSING TO START ***');
+    stderr.writeln(e.toString());
+    exit(3);
+  }
   final registry = DatabaseRegistry(database, dataDir);
   DatabaseRegistry.initialize(registry);
   print('Database initialized at $dbPath');

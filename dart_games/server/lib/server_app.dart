@@ -54,7 +54,12 @@ Handler buildServerHandler(ServerOptions options) {
   final dataDir = options.dataDir;
   final app = Router();
 
-  app.mount('/api/v1/health', HealthRoutes().router.call);
+  app.mount(
+    '/api/v1/health',
+    HealthRoutes(
+      webRoot: options.webRoot == null ? null : p.absolute(options.webRoot!),
+    ).router.call,
+  );
   app.mount('/api/v1/settings', SettingsRoutes().router.call);
   app.mount('/api/v1/dartboard', DartboardRoutes().router.call);
   app.mount('/api/v1/players', PlayerRoutes(dataDir).router.call);
@@ -86,10 +91,10 @@ Handler buildServerHandler(ServerOptions options) {
 /// Layers the static web app and an SPA fallback under the API router so
 /// Flutter web's client-side routing works (unknown paths -> index.html).
 Handler _withWebApp(Router app, String absWebRoot) {
-  final staticHandler = createStaticHandler(
+  final staticHandler = withCacheHeaders(createStaticHandler(
     absWebRoot,
     defaultDocument: 'index.html',
-  );
+  ));
   final indexBytes = File(p.join(absWebRoot, 'index.html')).readAsBytesSync();
 
   Response spaFallback(Request req) {
@@ -131,4 +136,38 @@ Handler _withWebApp(Router app, String absWebRoot) {
       .add(staticHandler)
       .add(spaFallback)
       .handler;
+}
+
+/// Files whose NAME stays the same while their CONTENT changes with every
+/// build. A browser that caches them keeps running the old app after an
+/// update (the reason the updater used to say "press Ctrl+F5"), so they
+/// are served `no-cache`: the browser revalidates each time and gets a
+/// cheap 304 when nothing changed. Mirrors and tightens web/.htaccess
+/// (the Apache deploy) - see docs/deployment/kiosk-upgrade-hardening-plan.md
+/// (P1-8).
+const _revalidateExtensions = {'.html', '.js', '.mjs', '.wasm', '.json', '.txt'};
+
+/// Cache-Control for everything else (images, fonts, audio): five minutes,
+/// the same as web/.htaccess.
+const _shortCache = 'public, max-age=300, must-revalidate';
+
+/// Adds Cache-Control to successful static responses.
+Handler withCacheHeaders(Handler inner) {
+  return (Request request) async {
+    final response = await inner(request);
+    if (response.statusCode != 200 && response.statusCode != 304) {
+      return response;
+    }
+    final segments = request.url.pathSegments;
+    final name = segments.isEmpty || segments.last.isEmpty
+        ? 'index.html'
+        : segments.last.toLowerCase();
+    final ext = p.extension(name);
+    final value = (name == 'index.html' || name == 'flutter_service_worker.js')
+        ? 'no-store, must-revalidate'
+        : _revalidateExtensions.contains(ext)
+            ? 'no-cache'
+            : _shortCache;
+    return response.change(headers: {'cache-control': value});
+  };
 }

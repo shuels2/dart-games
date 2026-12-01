@@ -30,6 +30,22 @@ abstract class Migration {
 /// 2. Reads the stored version (0 for fresh databases)
 /// 3. Runs each pending migration in its own transaction
 /// 4. Updates the version after each successful migration
+/// Thrown when the database's schema version is newer than any migration
+/// this server knows - i.e. the data was written by a newer build.
+class SchemaTooNewException implements Exception {
+  final int storedVersion;
+  final int supportedVersion;
+  const SchemaTooNewException(this.storedVersion, this.supportedVersion);
+
+  @override
+  String toString() =>
+      'SchemaTooNewException: the database is at schema version '
+      '$storedVersion, but this server only understands up to '
+      '$supportedVersion. It was written by a newer build. Restore the data '
+      'that matches this build (rollback_service.bat, answer Yes to '
+      '"restore data"), or update the program.';
+}
+
 class MigrationRunner {
   /// All registered migrations, in version order.
   /// Add new migrations at the end.
@@ -67,7 +83,13 @@ class MigrationRunner {
     }
     final storedVersion = result.isEmpty ? 0 : result.first['version'] as int;
 
-    if (storedVersion >= currentVersion) return;
+    // A database written by a NEWER server (e.g. after rolling the program
+    // back but keeping today's data) has tables or columns this build does
+    // not know. Running on it risks corrupting it, so refuse to start.
+    if (storedVersion > currentVersion) {
+      throw SchemaTooNewException(storedVersion, currentVersion);
+    }
+    if (storedVersion == currentVersion) return;
 
     // Run pending migrations.
     for (final migration in migrations) {
