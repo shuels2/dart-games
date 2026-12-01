@@ -19,7 +19,7 @@
 #   ... -Scenario bridge-true,fail-health      run some scenarios
 #   ... -List                                  list scenarios
 #
-# Runs unelevated: a `net` shim answers the admin check, and
+# Runs unelevated: a `net.exe` shim (net_shim.dart) answers the admin check, and
 # DART_GAMES_KIOSK_HARNESS=1 relaxes the checks that need a real Windows
 # service. Nothing outside -Root is touched.
 # ============================================================
@@ -37,7 +37,7 @@ $repoDir = (Resolve-Path (Join-Path $here '..\..')).Path
 $gitRoot = (git -C $repoDir rev-parse --show-toplevel).Trim() -replace '/', '\'
 $head = (git -C $repoDir rev-parse HEAD).Trim()
 $cache = Join-Path $Root 'cache'
-$shims = Join-Path $here 'shims'
+$shims = Join-Path $cache 'shims'
 
 Import-Module (Join-Path $repoDir 'kiosk_tools.psm1') -Force -DisableNameChecking
 
@@ -71,11 +71,13 @@ function Say([string]$m) { Write-Host "[harness] $m" }
 # ---------------------------------------------------------------------------
 # Cached inputs
 # ---------------------------------------------------------------------------
+# The block runs in a child scope of this function, so this function's own
+# variables must not shadow the caller's (dynamic scoping): hence __ names.
 function Invoke-Checked([string]$What, [scriptblock]$Block) {
-    $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-    try { $out = & $Block 2>&1 | ForEach-Object { "$_" }; $code = $LASTEXITCODE }
-    finally { $ErrorActionPreference = $old }
-    if ($code -ne 0) { $out | Select-Object -Last 20 | ForEach-Object { Write-Host "    $_" }; throw "$What failed ($code)" }
+    $__eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { $__out = & $Block 2>&1 | ForEach-Object { "$_" }; $__code = $LASTEXITCODE }
+    finally { $ErrorActionPreference = $__eap }
+    if ($__code -ne 0) { $__out | Select-Object -Last 20 | ForEach-Object { Write-Host "    $_" }; throw "$What failed ($__code)" }
 }
 
 function Initialize-Cache {
@@ -84,6 +86,11 @@ function Initialize-Cache {
     if (-not (Test-Path $winsw)) {
         Say 'compiling the WinSW stand-in'
         Invoke-Checked 'dart compile fake_winsw' { dart compile exe (Join-Path $here 'fake_winsw.dart') -o $winsw }
+    }
+    $net = Join-Path $shims 'net.exe'
+    if (-not (Test-Path $net)) {
+        New-Item -ItemType Directory -Force -Path $shims | Out-Null
+        Invoke-Checked 'dart compile net shim' { dart compile exe (Join-Path $here 'net_shim.dart') -o $net }
     }
     $old = Join-Path $cache 'old_server.exe'
     if (-not (Test-Path $old)) {
@@ -153,6 +160,9 @@ function Initialize-Origins {
     Remove-TreeIfPresent $origin
     Invoke-Checked 'clone bare origin' { git clone -q --bare --shared $gitRoot $origin }
     Invoke-Checked 'origin master = HEAD' { git -C $origin update-ref refs/heads/master $head }
+    # Like GitHub: origin's default branch is master. Without this the
+    # clone checks out whatever branch the dev repo is on.
+    Invoke-Checked 'origin HEAD' { git -C $origin symbolic-ref HEAD refs/heads/master }
 
     # Negative control: the same code with the update_service.bat
     # exception removed from .gitattributes.
@@ -179,7 +189,9 @@ function New-FakeKiosk([string]$Name, [string]$AutoCrlf = 'true', [string]$Origi
     if (Test-Path $dir) { Stop-FakeService $dir; Remove-TreeIfPresent $dir }
     $originPath = Join-Path $Root $Origin
     Invoke-Checked "clone $Name" { git clone -q --shared -c "core.autocrlf=$AutoCrlf" -c core.longpaths=true $originPath $dir }
-    Invoke-Checked 'reset to 918' { git -C $dir reset -q --hard $OldCommit }
+    # The kiosk is on master at build 918, tracking origin/master.
+    Invoke-Checked 'master at 918' { git -C $dir checkout -q -B master $OldCommit }
+    Invoke-Checked 'track origin' { git -C $dir branch -q --set-upstream-to=origin/master master }
     $kd = Join-Path $dir 'dart_games'
     Copy-Item (Join-Path $cache 'fake_winsw.exe') (Join-Path $kd 'dart-games-service.exe')
     Copy-Item (Join-Path $cache 'old_server.exe') (Join-Path $kd 'server\bin\server.exe')
@@ -247,22 +259,25 @@ function Invoke-KioskBat($K, [string]$Bat, [string]$BatArgs = '', [hashtable]$En
     $out = Join-Path $Root "out $([guid]::NewGuid().ToString('N').Substring(0,6)).txt"
     $saved = @{}
     $vars = @{ DART_GAMES_KIOSK_HARNESS = '1'; DART_GAMES_NO_PAUSE = '1'; PATH = "$shims;$env:PATH" } + $Env
-    foreach ($k in $vars.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $vars[$k]) }
+    foreach ($name in $vars.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $vars[$name]) }
     try {
         $p = Start-Process -FilePath 'cmd.exe' -ArgumentList "/c `"`"$(Join-Path $K.Kd $Bat)`" $BatArgs`"" `
             -WorkingDirectory $K.Kd -RedirectStandardInput $in -RedirectStandardOutput $out `
             -RedirectStandardError "$out.err" -NoNewWindow -PassThru
+        $null = $p.Handle   # without this, ExitCode is empty after the exit
         if (-not $p.WaitForExit($TimeoutSec * 1000)) {
             & taskkill /PID $p.Id /T /F 2>$null | Out-Null
             $code = 'timeout'
         } else { $code = $p.ExitCode }
     } finally {
-        foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) }
+        foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
     }
     $text = ''
     if (Test-Path $out) { $text += Get-Content -Raw $out }
     if (Test-Path "$out.err") { $text += Get-Content -Raw "$out.err" }
     Remove-Item $out, "$out.err" -ErrorAction SilentlyContinue
+    # Kept for reading after a failure.
+    Set-Content -LiteralPath (Join-Path $Root "output $(Split-Path $K.Dir -Leaf).txt") -Value $text
     return [pscustomobject]@{ Code = $code; Text = $text }
 }
 
@@ -487,7 +502,7 @@ function Invoke-Scenario([string]$Name) {
 }
 
 # ---------------------------------------------------------------------------
-$dirty = (git -C $repoDir status --porcelain --untracked-files=no -- '*.ps1' '*.psm1' '*.bat' 'server' 'lib' 'web').Trim()
+$dirty = "$(git -C $repoDir status --porcelain --untracked-files=no -- '*.ps1' '*.psm1' '*.bat' 'server' 'lib' 'web')".Trim()
 if ($dirty) { Write-Warning "uncommitted changes - the harness tests the COMMITTED code (HEAD $($head.Substring(0,7))):`n$dirty" }
 
 New-Item -ItemType Directory -Force -Path $Root | Out-Null
@@ -503,7 +518,10 @@ foreach ($s in $run) {
     $k = $null
     $t0 = Get-Date
     try { $k = Invoke-Scenario $s }
-    catch { Check $false "scenario threw: $($_.Exception.Message)" }
+    catch {
+        Check $false "scenario threw: $($_.Exception.Message)"
+        Write-Host ($_.ScriptStackTrace -split "`n" | Select-Object -First 6 | ForEach-Object { "          $_" } | Out-String)
+    }
     finally {
         if ($k -and -not $KeepKiosks) { Stop-FakeService $k.Dir; Remove-TreeIfPresent $k.Dir }
         elseif ($k) { Stop-FakeService $k.Dir }

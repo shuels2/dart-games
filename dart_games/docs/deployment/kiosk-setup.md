@@ -1,289 +1,287 @@
 # Kiosk Setup (Windows Service)
 
-Run the Dart Games backend (which also serves the built Flutter web app) as
-an always-on Windows service so the kiosk machine is ready at every boot,
-even before anyone logs in.
+The kiosk runs the Dart Games backend as an always-on Windows service. The
+backend also serves the built Flutter web app (`--web-root`), so the kiosk
+is ready at every boot, before anyone logs in. Tablets use the same web app
+in a browser.
 
-The server gained a `--web-root` flag for this. When set, it serves
-`build/web/` at `/` while keeping `/api/v1/*` for the REST API and
-rewriting unknown paths to `index.html` so Flutter's client-side routing
-works.
+- **First install:** [One-time setup](#one-time-setup)
+- **Upgrade the kiosk from build 918:** [The first upgrade](#the-first-upgrade-from-build-918)
+- **Every update after that:** [Updating](#updating)
+- **Something wrong after an update:** [Rolling back](#rolling-back)
 
-## What gets installed
+---
 
-- A Windows service called **DartGamesServer**, run by [WinSW](https://github.com/winsw/winsw)
-- Binds **port 80** (so URLs are just `http://<machine>/`)
-- Runs as a **local Windows account you choose at install time**. The
-  service token is used mainly for filesystem permissions; the Python
-  sidecar itself is invoked via an **absolute interpreter path** and
-  an explicit **`PYTHONPATH`** pinned into the WinSW XML at install
-  time (see below), so it doesn't rely on the service account's
-  `%APPDATA%` resolving to any particular location.
-- Auto-starts on boot, restarts on failure, rotates logs at 10 MB
+## The first upgrade (from build 918)
 
-## Python sidecar env vars (baked in at install time)
+The kiosk was on **build 918** when the current update system was written.
+That kiosk still has the old `update_service.bat`, so the first upgrade
+starts from it - and from the pull onwards the new update takes over by
+itself (see [How the old updater hands over](#how-the-old-updater-hands-over)).
 
-The Treasure Divide face-landmarks feature spawns a Python sidecar to
-call MediaPipe. Because Windows services don't load the interactive
-user profile by default, neither `py`/`python` on PATH nor
-`pip install --user` locations are reliably visible from the service
-token. To sidestep that, `install_service.bat` resolves both at
-install time and writes them into `dart-games-service.xml` as
-`<env>` entries:
+1. Open the app → **Options → System Settings** and check the bottom of the
+   left sidebar says **Build 918**. If it says anything else, run `git pull`
+   in the repo folder by hand first, then continue.
+2. Right-click **`update_service.bat`** → **Run as administrator**.
+3. Press **Enter** at the branch menu (`master`).
+4. Wait - the build takes several minutes, and **the kiosk keeps running
+   while it builds**. Read the last screen.
+5. Afterwards: run one **Re-detect** (Options → Players → the face icon
+   next to a player with a photo → **Re-detect with mediapipe**), and open
+   the app once on a tablet.
 
-- **`DART_GAMES_PYTHON`** — absolute path to the interpreter the
-  interactive shell resolved via `py` / `python` / `python3` (Store
-  shims are explicitly rejected). The Dart `FaceLandmarksService`
-  checks this env var first before probing PATH, so the service uses
-  the same interpreter you tested with.
-- **`PYTHONPATH`** — the resolved interpreter's user-site-packages
-  directory (from `python -c "import site; print(site.getusersitepackages())"`),
-  but only pinned if `cv2/` or `mediapipe/` is actually present
-  there. Pins the site where `pip install --user` put MediaPipe/cv2
-  so the sidecar can import them from a service context.
+Nothing else is needed: no manual `git pull`, no manual Flutter upgrade, no
+Ctrl+F5. No data migration is needed either - the database format is
+unchanged and the server's own migrations run on start as usual.
 
-**Implication:** the shell you run `install_service.bat` from **must
-have a working Python + MediaPipe** — that's what gets pinned. If you
-later change Python versions or reinstall packages under a different
-account, re-run `install_service.bat` so the XML picks up the new
-paths.
+## Updating
 
-If the installer can't resolve a real Python (only Store shim, or no
-interpreter at all), it prints a warning and skips both env vars.
-Everything else still works; Treasure Divide face-landmark features
-report `python-not-found` until you install Python 3.9+ and re-run
-the installer.
+From the second update on, double-click **`update_kiosk.bat`**. It asks
+for administrator rights itself.
 
-## MediaPipe FaceLandmarker task model
+```
+update_kiosk.bat           update
+update_kiosk.bat --check   only run the checks; changes nothing
+```
 
-The sidecar prefers the **MediaPipe Tasks FaceLandmarker** path
-(468 real landmark points — actual nose tip, mouth corners, jawline,
-etc.) and falls back to an OpenCV Haar cascade heuristic only when
-its task-model file is missing. The Haar fallback produces heuristic
-(hardcoded) nose and mouth positions relative to the face bounding
-box — visibly less accurate for character-avatar overlays like the
-Treasure Divide pirate hats and glasses.
+What happens, in order:
 
-- **File:** `server/python/face_landmarker.task` (~3.8 MB, Apache 2.0)
-- **Provenance:** Google's public MediaPipe models bucket,
-  `https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task`
-- **Committed to the repo** alongside the sidecar so a fresh checkout
-  gets it automatically.
-- **`check_python_deps.bat` verifies it and re-downloads if missing**
-  (shallow clone, LFS misconfig, manual delete). A failed download
-  is a WARN, not an ERROR — the app still runs, it just falls back
-  to Haar until the file is restored.
+| # | Step | If it fails |
+| --- | --- | --- |
+| - | Save local changes in the code folder (`git stash`, nothing deleted); leave a branch that no longer exists on origin | stops; nothing changed |
+| - | Branch menu (Enter = current branch), `git pull` | stops; nothing changed |
+| 1 | **Preflight**: admin rights, folder path, `git`/`dart`/`flutter`/`robocopy`, free disk space, network (github.com, pub.dev, storage.googleapis.com), service installed, running build answers, face landmarks | stops; nothing changed |
+| 2 | **Flutter SDK** moved to the tested version if older | stops; nothing changed |
+| 3 | **Build** the server and web app into staging folders, with exactly the package versions in the lock files - *the kiosk keeps running* | stops; nothing changed |
+| 4 | **Trial run**: start the new build on a spare port against a *copy* of the data and check it | stops; nothing changed |
+| 5 | Record players, games played and face-landmarks state from the running kiosk | - |
+| 6 | Stop the service, **back up** program, web app, face-landmarks sidecar and data | old build restarted; nothing changed |
+| 7 | **Swap** the new build into place, update the service config | **automatic rollback** |
+| 8 | Start, then **check**: the new build number is served, no fewer players or games, face landmarks still work if they did before | **automatic rollback** |
+
+The kiosk is only down between steps 6 and 8 - seconds plus the time to
+copy the data.
+
+**Automatic rollback** stops the service, restores program, web app,
+sidecar **and data** from the step-6 backup, puts the service config back
+byte for byte, restarts the old build and checks it answers. Restoring the
+data loses nothing: the backup was taken with the service stopped and only
+the failed build ran since. The code folder stays on the new commit - fix
+the problem and run the update again.
+
+The last screen says what happened. The same summary is in
+**`last_update.txt`** (also after a failure), and the full run is logged in
+**`logs\update\<timestamp>-update.log`**.
+
+### Confirming the update landed
+
+Options → System Settings, bottom of the left sidebar: **Build N** must
+match the number on the last screen. That number is
+`git rev-list --count HEAD`, baked in with `--dart-define=BUILD_NUMBER`.
+The server now sends cache headers that make browsers fetch the new app
+(see [Browser caching](#browser-caching)), so a refresh is enough.
+
+## Rolling back
+
+For a problem noticed later, run **`rollback_service.bat`** (it asks for
+administrator rights). It lists the backups, newest first, restores the
+one you pick and restarts the service. It asks whether to restore the
+**data** too:
+
+- **Yes** undoes every game, player and photo change made since that backup.
+- **No** keeps today's data and only puts the old program back. This is
+  refused when today's data is newer than that backup's program
+  understands (the database schema moved on); restore the data too, or pick
+  a newer backup.
+
+The code folder (git) is not changed.
+
+## Backups
+
+Each update keeps a full copy in `backups\<yyyyMMdd-HHmmss>\`:
+
+| Folder | What |
+| --- | --- |
+| `exe\` | the server program the service was running |
+| `web\` | the web app it served |
+| `sidecar\` | the face-landmarks Python sidecar and model (`server\python`) |
+| `data\` | database, photos and music |
+| `manifest.json` | build, commit, the service's exact `<executable>` and `<arguments>`, database schema version |
+
+`dart-games-service.xml` is **not** copied - it holds the service
+password. The database copy is checked with SQLite's integrity check; a
+damaged database stops the update before anything changes. A backup that
+fails deletes its own folder. The newest **3** backups are kept.
+
+- **One disk.** There is no second drive, so backups protect against a bad
+  update, not a dead disk. For an off-machine copy, copy the newest
+  `backups\<timestamp>\` folder to a USB stick by hand.
+- **Disk space.** Preflight refuses to start unless there is room for a
+  backup, the staging builds and 3 GB of build headroom.
+- **Never run `git clean -x`** (or `-X`) in the repo folder on the kiosk:
+  `backups\` and `server\data\` are git-ignored folders inside it and would
+  be deleted. No script runs it (a meta test checks).
+
+---
 
 ## One-time setup
 
-1. **Install Flutter SDK** (provides `dart` + `flutter` on PATH) as a
-   git checkout (the standard install). Any version works to start:
-   both service scripts move an older SDK to the tested version
-   themselves (see "Flutter SDK version" below).
+1. **Install the Flutter SDK** (provides `dart` and `flutter` on PATH) as a
+   git checkout - the standard install. Any version: the scripts move it
+   to the tested version (see [Flutter SDK version](#flutter-sdk-version)).
 2. **Install Python 3.9+ and MediaPipe** for the account you will run
    `install_service.bat` from:
-   - Download from https://www.python.org/downloads/ and check
-     "Add python.exe to PATH" during install. Disable the Windows
-     Store `python`/`python3` execution aliases
-     (**Settings → Apps → Advanced app settings → App execution
-     aliases**) — Store shims are rejected by the installer.
-   - Run **`check_python_deps.bat`** — it locates a real (non-shim)
-     Python, runs `pip install --user mediapipe opencv-python pillow
-     numpy` if needed, and writes `.python_deps_verified` as a
-     sentinel. This is the shell state `install_service.bat` will
-     read from in step 4.
-3. **Download WinSW**:
-   - Get `WinSW-x64.exe` from
-     https://github.com/winsw/winsw/releases
-   - Rename it to `dart-games-service.exe`
-   - Place it in this directory (`dart_games/`)
-4. **Run `install_service.bat` as Administrator**
-   (right-click → Run as administrator). It will:
-   - Build the server with `dart build cli` into
-     `server/build/cli/bundle/` (`bin/server.exe` plus the bundled
-     `lib/sqlite3.dll`; see "Why `dart build cli`" below)
-   - Run `./build.bat build web`
-   - Prompt for the **Windows account** to run the service as
-     (format: `DOMAIN\USERNAME` — use `.\USERNAME` for a local account
-     on this machine, or `AzureAD\USERNAME` / your tenant prefix for a
-     Microsoft account). Defaults to `.\<current-user>` — press Enter
-     to accept, or type a different account.
-   - Prompt for that account's **Windows password** (stored in
-     `dart-games-service.xml`, which is ACL-restricted to admins)
-   - Resolve the current shell's Python + user-site and pin them into
-     the WinSW XML as `DART_GAMES_PYTHON` / `PYTHONPATH` `<env>`
-     entries (see "Python sidecar env vars" above). If either can't
-     be resolved, it prints a warning and continues.
-   - Install and start the **DartGamesServer** service
+   - Download from https://www.python.org/downloads/ and tick "Add
+     python.exe to PATH". Disable the Windows Store `python`/`python3`
+     aliases (**Settings → Apps → Advanced app settings → App execution
+     aliases**) - Store shims are rejected.
+   - Run **`check_python_deps.bat`** - it finds a real Python, runs
+     `pip install --user mediapipe opencv-python pillow numpy` if needed,
+     and checks the face-landmarker model file.
+3. **Download WinSW**: `WinSW-x64.exe` from
+   https://github.com/winsw/winsw/releases, renamed to
+   `dart-games-service.exe`, in the `dart_games\` folder.
+4. **Run `install_service.bat`** (it asks for administrator rights). It
+   runs the same preflight, Flutter check, staged build and trial run as an
+   update, then asks for the **Windows account** to run the service as
+   (`.\USERNAME` for a local account, `AzureAD\USERNAME` for a Microsoft
+   account; Enter = the current user) and its **password**, writes
+   `dart-games-service.xml` (readable by Administrators and SYSTEM only),
+   installs and starts the service, and checks it answers. Logged to
+   `logs\install\`.
+
+   Re-running it is safe: an existing service is backed up first, then
+   replaced. It always rebuilds, so a re-run after a `git pull` never keeps
+   a stale web app next to a new server.
 
 When it finishes, browse `http://localhost/` on the kiosk, or
 `http://<this-machine-ip>/` from any device on the network.
 
-## Updating after a git pull
+## What gets installed
 
-Run **`update_service.bat` as Administrator**. It pulls, brings the
-Flutter SDK up to the tested version if it is older (before touching
-the service, so a failed SDK update leaves the running build alone),
-stops the service and **backs up the running build and all data**,
-rebuilds the server and the web app, restarts the service and checks
-that it answers. If any step after the backup fails, it **rolls back
-automatically** — see "Backups and rollback" below.
+- A Windows service **DartGamesServer**, run by
+  [WinSW](https://github.com/winsw/winsw); starts at boot, restarts on
+  failure, logs rotated at 10 MB.
+- **Port 80**, so URLs are just `http://<machine>/`.
+- The program `server\build\cli\bundle\bin\server.exe`, started in
+  `server\` with
+  `--port 80 --web-root "...\build\web" --data-dir "...\server\data" --db-path "...\server\data\dart_games.db" --sidecar-dir "...\server\python"`.
+- Runs as the **Windows account chosen at install time**, with
+  `DART_GAMES_PYTHON` / `PYTHONPATH` pinned (see below).
+
+The server's **test routes are off**: `/api/v1/test/reset` (which wipes all
+data) is only mounted with `--enable-test-routes`, which only the UI test
+runners pass.
+
+---
+
+## Reference
+
+### How the old updater hands over
+
+`cmd.exe` reads a batch file a line at a time, by byte offset. When the old
+`update_service.bat` runs `git pull`, the pull replaces the file, and
+`cmd.exe` carries on reading the **new** file at the same offset. So the
+new `update_service.bat` keeps the first 145 lines of build 918's copy
+**byte for byte** (everything up to and including the pull), followed by
+one line that runs `update_service_impl.ps1`. That works only if git
+writes the file with the same line endings before and after the pull,
+which depends on the kiosk's `core.autocrlf` - unknown, and different
+settings give LF or CRLF. Hence:
+
+- `.gitattributes` gives `update_service.bat` **no** line-ending attributes
+  (`update_service.bat !text !eol`), exactly as at build 918, so git writes
+  it the same way before and after the pull on any setting. Do not remove
+  that line while any kiosk could still run an older updater.
+- Everything else the update does is PowerShell (`update_service_impl.ps1`,
+  `kiosk_tools.psm1`), which reads LF and CRLF files alike. The batch files
+  are straight-line wrappers - no `goto`, no `call :label` (label lookup is
+  what LF-only batch files break).
+- `test/meta/kiosk_scripts_lint_test.dart` checks the frozen part's hash,
+  the attributes, and that nothing after the frozen part uses labels.
+- `tools\kiosk_harness` proves the hand-over with real git clones under
+  `core.autocrlf` = `true`, `false` and `input`, plus a negative control
+  without the `.gitattributes` exception.
+
+`update_kiosk.bat` hands over to `update_service.bat` without `call`, so it
+is never read again after the pull may have replaced it.
 
 ### Flutter SDK version
 
-`check_flutter_version.ps1` holds `$Required`, the Flutter version the
-code is tested on. `install_service.bat` and `update_service.bat` run
-it with `-Upgrade` (through `check_flutter_version.bat`):
+`check_flutter_version.ps1` holds `$Required`, the Flutter version the code
+is tested on (a meta test keeps it equal to the `flutter:` floor in
+`pubspec.yaml`). The update and the installer run it with `-Upgrade`:
 
 - SDK at or above `$Required`: nothing happens.
-- SDK older: the SDK's git checkout is moved to **exactly** the
-  `$Required` release tag, on its `stable` branch (so a manual
-  `flutter upgrade` still works later), and the matching Dart SDK and
-  engine are downloaded. This needs the network and takes a few
-  minutes. Local edits inside the SDK are discarded, as
+- SDK older: the SDK's git checkout is moved to **exactly** the `$Required`
+  release tag, on its `stable` branch (so a manual `flutter upgrade` still
+  works later), and the matching Dart SDK and engine are downloaded (needs
+  the network, takes minutes). Local edits inside the SDK are discarded, as
   `flutter upgrade --force` would.
-- It never moves past `$Required`. Plain `flutter upgrade` would jump
-  to the newest stable release, which nobody has tested the app on.
+- It never moves past `$Required` - plain `flutter upgrade` would jump to
+  the newest stable release, which nobody has tested.
 
-`run_app.bat` and `start_server.bat` run the same check **without**
-`-Upgrade`: an older SDK stops them with a message naming
-`check_flutter_version.bat -Upgrade`, but they never switch the SDK
-themselves. They use the same SDK on PATH, so after
-`update_service.bat` has updated it they pick it up with no extra step.
-
-If the update fails (no network, SDK not a git checkout), the script
-stops before the service is touched. Fix the cause and run it again.
-When the project moves to a new Flutter release, bump `$Required` in
-the same commit.
+`run_app.bat` and `start_server.bat` only check (no `-Upgrade`); they use
+the same SDK on PATH, so they pick up the update with no extra step.
 
 ### Why `dart build cli`
 
-The server's `sqlite3` package (3.x) bundles its own SQLite through a
-Dart build hook. `dart compile exe` refuses packages with build hooks
-(`'dart compile' does not support build hooks, use 'dart build'
-instead`), so both service scripts use
-`dart build cli -t bin\server.dart -o build\cli`. The result is
-`server/build/cli/bundle/bin/server.exe` with `sqlite3.dll` in
-`bundle/lib/`; the exe finds the DLL relative to itself, so run it from
-inside the bundle rather than copying it out. `dart build cli` deletes
-`build/cli` before each build, which is why the service is stopped
-first.
+The server's `sqlite3` package (3.x) bundles SQLite through a Dart build
+hook; `dart compile exe` refuses packages with build hooks. The scripts
+use `dart build cli`, which produces `bundle\bin\server.exe` with
+`sqlite3.dll` in `bundle\lib\`. The exe finds the DLL relative to itself -
+keep the bundle together. `dart build cli` deletes its output folder first,
+which is why it builds into `server\build\cli_next` and the result is
+copied into place with the service stopped.
 
-Services installed before this change still name
-`server\bin\server.exe` in `dart-games-service.xml`.
-`update_service.bat` rewrites that `<executable>` path on every run
-(WinSW re-reads the XML at each start), so an existing kiosk needs no
-reinstall. The old `server/bin/server.exe` stays on disk (and in the
-update's backup); a rollback to a pre-change backup puts the service
-back on it.
+`server\pubspec.lock` and `pubspec.lock` are committed and the kiosk builds
+with `pub get --enforce-lockfile`, so it gets exactly the tested package
+versions.
 
-### Upgrading a kiosk to the Flutter 3.50 / material_ui release
+Kiosks installed before this change ran `server\bin\server.exe`. That file
+stays on disk; a backup taken from such a kiosk records it, and rolling
+back to that backup puts the service back on it with its original
+arguments.
 
-1. `git pull` by hand — this release changes `update_service.bat`
-   itself (see the warning below).
-2. Run `update_service.bat` as Administrator. It updates Flutter to
-   3.50.1 on its own, and backs up the old build and data before
-   changing anything (see "Backups and rollback").
-3. Check the app, including a face-landmarks **Re-detect** on one
-   player: Options → Players → the face icon next to a player with a
-   photo → **Re-detect with mediapipe**. That exercises the Python
-   sidecar under the new server build. If it fails, Options → System
-   Settings → Admin Options → **Diagnose face landmarks** shows why.
+### Browser caching
 
-No data migration is needed. The SQLite file format is unchanged
-between the SQLite versions involved, and this release has no schema
-changes; the server's own migration system runs on start as usual.
+The server sends `Cache-Control` for the web app: `index.html` and
+`flutter_service_worker.js` are never stored; `.js`, `.mjs`, `.wasm`,
+`.json`, `.txt` are revalidated on every load (a cheap 304 when unchanged);
+images, fonts and audio are cached 5 minutes - the same policy as
+`web/.htaccess` for the Apache deploy.
 
-⚠️ **Pull first, then run the updater.** `cmd.exe` re-reads a batch
-file from a byte offset as it executes, so if the script's own
-`git pull` step updates `update_service.bat` itself, the rest of the
-run can jump to garbage. Run `git pull` manually beforehand — the
-script's pull then becomes a harmless no-op.
+### Python sidecar env vars (pinned at install time)
 
-### Backups and rollback
+The Treasure Divide face-landmarks feature runs a Python sidecar for
+MediaPipe. Windows services don't load the interactive user profile, so
+`install_service.bat` resolves Python at install time and writes it into
+`dart-games-service.xml`:
 
-`update_service.bat` (through `service_backup.ps1`) copies, right after
-stopping the service and before rebuilding anything:
+- **`DART_GAMES_PYTHON`** - absolute path of the interpreter `py` /
+  `python` / `python3` resolves to (Store shims rejected).
+- **`PYTHONPATH`** - that interpreter's user site-packages, only if `cv2/`
+  or `mediapipe/` is there.
 
-| Folder in `backups\<yyyyMMdd-HHmmss>\` | What |
-| --- | --- |
-| `exe\` | the server build the service was running |
-| `web\` | the web app it was serving |
-| `data\` | database, photos and music |
+The shell you run `install_service.bat` from must have a working Python +
+MediaPipe. If you change Python versions or move MediaPipe, re-run
+`install_service.bat` - the updater keeps whatever the installer wrote.
 
-Paths come from `dart-games-service.xml`, so they follow whatever
-`install_service.bat` set up. The XML itself is **not** copied (it
-holds the service password). The data is copied with the service
-stopped, so the SQLite copy is consistent; every copy is checked
-(file count and size) and the backup only counts once a `COMPLETE`
-marker is written. If the backup fails, the update stops and the old
-build is restarted untouched.
+The sidecar folder is passed explicitly with `--sidecar-dir`
+(`server\python`); updates add it to older service configs.
 
-**Automatic rollback.** If `dart pub get`, the server build, the web
-build or the service start fails — or the new build does not answer
-`/api/v1/settings` and serve the web app within 60 seconds — the
-updater stops the service, restores program, web app **and data**
-from that backup, points the service back at the old exe, restarts it
-and checks it answers. Restoring data loses nothing: the backup was
-taken with the service stopped, and only the failed build ran since.
-The git checkout stays on the new commit; fix the problem and run the
-updater again.
+### MediaPipe FaceLandmarker task model
 
-**Manual rollback** for a problem found later: run
-**`rollback_service.bat` as Administrator**. It lists the backups
-(newest first), restores the one you pick and restarts the service.
-It asks whether to restore the **data** too — *yes* undoes every game,
-player and photo change since that backup; *no* keeps today's data and
-only puts the old program back.
+The sidecar uses the **MediaPipe Tasks FaceLandmarker** (468 landmark
+points) and falls back to an OpenCV Haar cascade - visibly less accurate
+for avatar overlays - only when the model file is missing.
 
-After a successful update the newest **3** backups are kept and older
-ones deleted. Each holds a full copy of the data folder, so allow for
-about three times its size in free disk space.
+- **File:** `server/python/face_landmarker.task` (~3.8 MB, Apache 2.0),
+  committed to the repo.
+- **Source:** `https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task`
+- `check_python_deps.bat` verifies it and re-downloads it if missing.
 
-### Confirming the update landed
-
-The console window stays open at the end (see the `:hold` note below)
-and prints a summary:
-
-```
-   Branch:   master
-   Commit:   6a90872
-   Build:    825      (was: 791)
-
-  HOW TO CONFIRM THE UPDATE WORKED
-   1. Open the app:  http://localhost/
-   2. Go to  Options  ->  System Settings
-   3. Look at the BOTTOM of the left sidebar
-   4. It must read:   Build 825
-```
-
-That build number is `git rev-list --count HEAD`, computed the same
-way `build.bat` computes it, and baked into the bundle via
-`--dart-define=BUILD_NUMBER`. It renders as **"Build N"** at the
-bottom of the Options → System Settings sidebar. If the app still
-shows the old number, the browser is serving a cached bundle —
-hard-refresh with **Ctrl+F5**.
-
-The same summary is written to **`last_update.txt`** in the repo root
-(gitignored), so the details survive even if the window is lost. The
-previously-deployed number is tracked in `build/web/build_number.txt`,
-stamped at the end of each successful run — so the first run after
-this feature landed reports `previous: unknown`.
-
-**Why `:hold` instead of `pause`:** `pause` reads stdin, and the child
-processes the script runs (`flutter build web`, `dart pub get`) leave
-the inherited stdin handle at EOF. `pause` then reads EOF, returns
-instantly, and the window closes before the summary can be read. The
-`:hold` subroutine uses `pause <CON` to reattach the real console
-keyboard so it blocks as intended.
-
-`update_service.bat` **does not touch** the pinned Python `<env>`
-vars in the WinSW XML — it reuses whatever `install_service.bat`
-last wrote. If you change Python versions or move MediaPipe to a
-different site-packages location, re-run **`install_service.bat`**
-(not the updater) so the XML picks up the new absolute paths.
-
-## Managing the service
+### Managing the service
 
 ```bat
 dart-games-service.exe status
@@ -291,48 +289,69 @@ dart-games-service.exe restart
 dart-games-service.exe stop
 dart-games-service.exe start
 ```
-…or use `services.msc` for the GUI.
+…or `services.msc`.
 
-## Logs
+### Logs
 
-`logs/service/` — rotated by size (10 MB, 5 files kept).
+| Where | What |
+| --- | --- |
+| `logs\service\` | the running server (rotated, 10 MB × 5) |
+| `logs\update\` | every update run (`-update`), check (`-check`), prepare (`-prepare`) |
+| `logs\install\` | every install run |
+| `last_update.txt` | summary of the last update, success or failure |
 
-## Troubleshooting face landmarks
+### When an update stops
 
-If "Re-detect" fails on the kiosk (or you want to verify the sidecar
-before opening a game), use **Options → Admin Options → Diagnose face
-landmarks**. It hits `GET /api/v1/players/face-landmarks/diagnostics`
-and reports, for the running service:
+The last screen and `last_update.txt` name the step and the reason.
 
-- Which `pythonCommand` was resolved (or "not found") and whether it
-  came from `DART_GAMES_PYTHON` or from the fallback PATH probe.
-- `sidecarPath` — the resolved `python/mediapipe_sidecar.py`.
-- Whether `import mediapipe` works, and its version.
-- The service's `workingDirectory`, `scriptPath`, and `platform`.
+| Message | Fix |
+| --- | --- |
+| `not running as administrator` | Use `update_kiosk.bat` (asks for rights itself), or right-click → Run as administrator |
+| `the folder path contains ! % ^ or &` | Move the repo to a folder without those characters (spaces are fine) |
+| `not enough disk space` | Free the amount shown; old `backups\` folders can go to a USB stick |
+| `network: cannot reach ...` | Fix the internet connection - packages, SQLite and Flutter are downloaded |
+| `git pull failed` (old updater) | Local changes in the code folder: `git stash`, then run again - `update_kiosk.bat` does this itself |
+| `the service account could not log on` (error 1069) | The Windows password changed: re-run `install_service.bat` |
+| `the database copy failed its integrity check` | The live database may be damaged - do not update; restore the newest backup's `data\` with `rollback_service.bat` |
+| `REFUSING TO START ... schema version` in `logs\service\` | An old program is running on newer data: `rollback_service.bat`, answer **Yes** to restoring data, or update |
 
-Common failure modes and fixes:
+### Troubleshooting face landmarks
+
+If Re-detect fails, use **Options → System Settings → Admin Options →
+Diagnose face landmarks**. It reports the resolved Python, the sidecar
+path, whether `import mediapipe` works, the model file, and the service's
+working directory.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| ✗ Python interpreter — not found | `DART_GAMES_PYTHON` not pinned AND no `py`/`python` on the service's PATH | Install Python 3.9+ (add to PATH), then re-run `install_service.bat` so the absolute path gets pinned |
-| ✓ Python + ✗ mediapipe importable | Interpreter can't find MediaPipe — usually `pip install --user` put it under a different account's `%APPDATA%` | Re-run `check_python_deps.bat` **from the account whose shell you'll use to run install_service.bat**, then re-run `install_service.bat` so `PYTHONPATH` gets pinned |
-| ✓ Python + ✓ mediapipe + still fails on Re-detect | Photo has no face MediaPipe can find | Retake with a clearer, front-facing photo |
-| Detection succeeds but eyebrows/mustache/beard overlays sit wrong on themed avatars | `server/python/face_landmarker.task` missing — sidecar fell back to Haar, which hardcodes nose and mouth positions | Re-run `check_python_deps.bat` — it verifies the task file exists and re-downloads it from Google's models bucket if not. If the download itself fails, manually save the file from `https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task` to `server/python/face_landmarker.task`, then Re-detect each affected player |
+| Python interpreter - not found | `DART_GAMES_PYTHON` not pinned and no Python on the service's PATH | Install Python 3.9+, re-run `install_service.bat` |
+| Python OK, MediaPipe not importable | `pip install --user` put it under another account | Re-run `check_python_deps.bat` from the account you install from, then `install_service.bat` |
+| Python + MediaPipe OK, Re-detect still fails | No face MediaPipe can find in the photo | Retake with a clearer, front-facing photo |
+| Overlays sit wrong on themed avatars | `face_landmarker.task` missing - Haar fallback | Re-run `check_python_deps.bat`, then Re-detect each affected player |
 
-## Removing the service
+### Removing the service
 
-Run **`uninstall_service.bat` as Administrator**. The service is removed
-and `dart-games-service.xml` (which contains your password) is deleted.
-Compiled artefacts (`server/build/cli/`, `build/web/`, data, log
-files, `backups/`) are left in place — delete them by hand if you want
-a full reset.
+Run **`uninstall_service.bat`** (it asks for administrator rights). The
+service is removed and `dart-games-service.xml` (it contains the password)
+is deleted. The program, web app, data, backups and logs stay on disk.
 
-## Security notes
+### Security notes
 
-- The WinSW XML stores your Windows password in plaintext. The install
-  script ACLs it to Administrators + SYSTEM only. Don't commit it — it's
-  in `.gitignore`.
-- The WinSW exe itself is also gitignored (it's a downloaded binary, not
-  repo state). Each kiosk machine downloads its own copy.
-- Service runs on port 80. Make sure no other web server (IIS, Apache,
-  etc.) is bound to that port on the same machine.
+- `dart-games-service.xml` stores the service password in plain text,
+  readable by Administrators and SYSTEM only. It is git-ignored and never
+  copied into backups.
+- `dart-games-service.exe` (WinSW) is git-ignored; each kiosk downloads its
+  own.
+- The data-wiping test route is not mounted on the kiosk (see
+  [What gets installed](#what-gets-installed)).
+- Port 80 must be free (no IIS/Apache on the same machine).
+
+### For developers: proving an update before it reaches the kiosk
+
+There is no CI. Before a kiosk update, commit, then run
+**`tools\verify_release.bat`**: analyzer, `flutter test`, server tests, a
+bundled-server smoke test, a release web build, and the kiosk harness
+(`tools\kiosk_harness\Invoke-KioskHarness.ps1`, which runs every scenario
+above against fake kiosks cloned at build 918 in paths with spaces). Then
+run the UI suite in batches of three games. See
+[Build Process](build-process.md).

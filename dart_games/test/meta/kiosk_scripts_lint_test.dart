@@ -138,6 +138,35 @@ void main() {
     });
   });
 
+  group('backups are never deleted by git (P2-1)', () {
+    test('no script runs `git clean`', () {
+      // backups\ and server\data\ are gitignored folders inside the repo;
+      // `git clean -x` would delete the kiosk's data AND its backups.
+      final hits = <String>[];
+      for (final f in Directory('.').listSync(recursive: true)) {
+        if (f is! File) continue;
+        final path = f.path.replaceAll(r'\', '/');
+        if (path.contains('/build/') ||
+            path.contains('/.dart_tool/') ||
+            path.contains('/node_modules/')) {
+          continue;
+        }
+        if (!RegExp(r'\.(bat|cmd|ps1|psm1|sh)$').hasMatch(path)) continue;
+        final text = f.readAsStringSync();
+        for (final line in text.split('\n')) {
+          final t = line.trimLeft().toLowerCase();
+          if (t.startsWith('rem') || t.startsWith('#') || t.startsWith('::')) {
+            continue;
+          }
+          if (RegExp(r'git(\.exe)?\s+(-c\s+\S+\s+)*clean\b').hasMatch(t)) {
+            hits.add('$path: ${line.trim()}');
+          }
+        }
+      }
+      expect(hits, isEmpty, reason: hits.join('\n'));
+    });
+  });
+
   group('Flutter version has one source of truth (P1-4)', () {
     test(r'$Required in check_flutter_version.ps1 matches pubspec.yaml', () {
       final ps1 = File('check_flutter_version.ps1').readAsStringSync();

@@ -1,6 +1,6 @@
 # Kiosk Upgrade Hardening Plan
 
-**Status:** being implemented on `chore/upgrade-flutter-and-deps`.
+**Status:** implemented on `chore/upgrade-flutter-and-deps` - see section 9 for what changed from the plan and the follow-ups.
 **Branch reviewed:** `chore/upgrade-flutter-and-deps` (7 commits, `fae5117` … `770b89b`, not pushed).
 **Goal:** the kiosk operator double-clicks one script and the upgrade either
 works or leaves the kiosk exactly as it was. No hand steps, no silent data
@@ -747,3 +747,45 @@ this sequence on a build-918 replica in a path with spaces, twice — once
 succeeding, once with a forced failure at each of steps 1, 3, 4, 5, 7
 and 8 — and in every failing case the fake kiosk ends up serving build
 918 with its original data and a byte-identical XML.
+
+---
+
+## 9. Implementation notes and follow-ups
+
+### Where the plan changed while building it
+
+- **Frozen prefix is 145 lines, not 144.** Build 918's `git pull` is line
+  143; the frozen part runs through its `if errorlevel` and `popd`.
+- **The harness admin shim must be an `.exe`.** A `net.cmd` shim ends the
+  calling batch file (no `call`), which silently stopped the old updater.
+  `tools/kiosk_harness/net_shim.dart` is compiled to `net.exe`.
+- **Health uses the players list for before/after counts**, because the
+  build-918 server has no counts route; `/api/v1/health` adds exact counts
+  for builds from now on.
+- **Rollback restores the service `<arguments>` too**, not just the exe:
+  the build-918 server exits on unknown options such as `--sidecar-dir`.
+  Each backup records the original arguments; an automatic rollback writes
+  the original XML back byte for byte.
+- **The impl does not run from a temp copy** (the plan's optional "second
+  layer"): nothing in the update changes tracked files after the pull, so
+  the checkout cannot change under it.
+- **`install_service.bat` was rewritten** on the same module
+  (`install_service_impl.ps1`) rather than patched, so install and update
+  share the staged build, trial run, backup and health check.
+
+### Follow-ups (not done here)
+
+- **Analyzer deprecations that predate the upgrade:** 676
+  `deprecated_member_use` infos in `lib/` and `test/` - `withOpacity` 640,
+  `activeColor` 18, `MaterialState`/`MaterialStateProperty` 6, radio
+  `groupValue`/`onChanged`/`value` 8, `dialogBackgroundColor` 1, `scale` 1 -
+  plus `dart:html` imports. None block the build.
+- **Two more unused packages:** `url_launcher` and `webview_flutter` have
+  no imports in `lib/` (left from the same OAuth work as the removed
+  `google_sign_in`). Only the two packages the user approved were removed.
+- **`google_fonts` fetches fonts at runtime** (no bundled font files), so
+  the kiosk needs internet at every app start. Bundling the fonts would
+  remove that dependency.
+- **Release-mode UI runs:** the UI suite runs debug builds; a
+  `--release` option for the runner would catch release-only problems
+  routinely instead of by a one-off check.
