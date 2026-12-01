@@ -152,7 +152,7 @@ REM      the pull so the minimum comes from the code being deployed. An
 REM      out-of-date SDK fails here with the old version still running.
 echo.
 echo   Checking Flutter SDK version...
-call "%REPO_DIR%\check_flutter_version.bat"
+call "%REPO_DIR%\check_flutter_version.bat" -Upgrade
 if errorlevel 1 (
     echo   The service was NOT stopped and is still running the old build.
     call :hold

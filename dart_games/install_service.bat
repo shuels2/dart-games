@@ -10,7 +10,8 @@ REM Windows service.
 REM
 REM Prerequisites (one-time):
 REM   1. Flutter SDK on PATH      (provides dart + flutter), at least
-REM      the version in check_flutter_version.bat
+REM      the version in check_flutter_version.ps1 (the script
+REM      moves an older SDK to that version itself)
 REM   2. WinSW exe placed here:   %~dp0dart-games-service.exe
 REM      Download WinSW-x64.exe from
 REM        https://github.com/winsw/winsw/releases
@@ -98,7 +99,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-call "%REPO_DIR%\check_flutter_version.bat"
+call "%REPO_DIR%\check_flutter_version.bat" -Upgrade
 if errorlevel 1 (
     pause
     exit /b 1

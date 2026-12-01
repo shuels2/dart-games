@@ -76,9 +76,10 @@ Treasure Divide pirate hats and glasses.
 
 ## One-time setup
 
-1. **Install Flutter SDK** (provides `dart` + `flutter` on PATH), at
-   least the version set as `MIN_FLUTTER` in `check_flutter_version.bat`.
-   Both service scripts run that check and stop if the SDK is older.
+1. **Install Flutter SDK** (provides `dart` + `flutter` on PATH) as a
+   git checkout (the standard install). Any version works to start:
+   both service scripts move an older SDK to the tested version
+   themselves (see "Flutter SDK version" below).
 2. **Install Python 3.9+ and MediaPipe** for the account you will run
    `install_service.bat` from:
    - Download from https://www.python.org/downloads/ and check
@@ -120,10 +121,31 @@ When it finishes, browse `http://localhost/` on the kiosk, or
 
 ## Updating after a git pull
 
-Run **`update_service.bat` as Administrator**. It pulls, checks the
-Flutter SDK version (before touching the service, so an old SDK leaves
-the running build alone), rebuilds the server and the web app, and
-restarts the service.
+Run **`update_service.bat` as Administrator**. It pulls, brings the
+Flutter SDK up to the tested version if it is older (before touching
+the service, so a failed SDK update leaves the running build alone),
+rebuilds the server and the web app, and restarts the service.
+
+### Flutter SDK version
+
+`check_flutter_version.ps1` holds `$Required`, the Flutter version the
+code is tested on. `install_service.bat` and `update_service.bat` run
+it with `-Upgrade` (through `check_flutter_version.bat`):
+
+- SDK at or above `$Required`: nothing happens.
+- SDK older: the SDK's git checkout is moved to **exactly** the
+  `$Required` release tag, on its `stable` branch (so a manual
+  `flutter upgrade` still works later), and the matching Dart SDK and
+  engine are downloaded. This needs the network and takes a few
+  minutes. Local edits inside the SDK are discarded, as
+  `flutter upgrade --force` would.
+- It never moves past `$Required`. Plain `flutter upgrade` would jump
+  to the newest stable release, which nobody has tested the app on.
+
+If the update fails (no network, SDK not a git checkout), the script
+stops before the service is touched. Fix the cause and run it again.
+When the project moves to a new Flutter release, bump `$Required` in
+the same commit.
 
 ### Why `dart build cli`
 
@@ -147,10 +169,10 @@ deleted.
 
 ### Upgrading a kiosk to the Flutter 3.50 / material_ui release
 
-1. `flutter upgrade` (must reach the `MIN_FLUTTER` version).
-2. `git pull` by hand — this release changes `update_service.bat`
+1. `git pull` by hand — this release changes `update_service.bat`
    itself (see the warning below).
-3. Run `update_service.bat` as Administrator.
+2. Run `update_service.bat` as Administrator. It updates Flutter to
+   3.50.1 on its own.
 
 No data migration is needed. The SQLite file format is unchanged
 between the SQLite versions involved, and this release has no schema
