@@ -2,48 +2,40 @@
 setlocal
 
 REM ============================================================
-REM Dart Games - Roll the service back to an earlier backup
+REM Dart Games - roll the kiosk back to an earlier backup
 REM ============================================================
-REM update_service.bat backs up the running build and all data to
-REM backups\<timestamp>\ before every update (and rolls back by
-REM itself if the update fails). Use this script when a problem
-REM shows up LATER: it lists the backups, restores the one you pick
-REM and restarts the service.
+REM Every update backs up the running program, web app, face-landmarks
+REM sidecar and all data to backups\<timestamp>\, and rolls back by
+REM itself if the update fails. Use this when a problem shows up LATER:
+REM it lists the backups, restores the one you pick and restarts the
+REM service.
 REM
 REM You are asked whether to restore the DATA too. Yes undoes every
-REM game, player and photo change made since that backup; No keeps
-REM today's data and only puts the old program back.
+REM game, player and photo change made since that backup. No keeps
+REM today's data - refused if today's data is newer than that backup's
+REM program understands.
 REM
-REM The git checkout is not changed: the next update_service.bat run
-REM rebuilds whatever branch you choose there.
+REM The code folder (git) is not changed.
 REM
-REM Run as Administrator.
+REM Straight-line commands only: the work is in service_backup.ps1.
 REM ============================================================
-
-set REPO_DIR=%~dp0
-if "%REPO_DIR:~-1%"=="\" set REPO_DIR=%REPO_DIR:~0,-1%
 
 net session >nul 2>&1
 if errorlevel 1 (
-    echo ERROR: This script must be run as Administrator.
-    pause <CON
-    exit /b 1
+    echo Asking Windows for administrator rights...
+    set "DG_SELF=%~f0"
+    powershell -NoProfile -Command "Start-Process -FilePath $env:DG_SELF -Verb RunAs"
+    exit /b
 )
 
 echo.
 echo ============================================================
-echo  Dart Games - Roll back to a backup
+echo  Dart Games - roll back to a backup
 echo ============================================================
-powershell -NoProfile -ExecutionPolicy Bypass -File "%REPO_DIR%\service_backup.ps1" -RepoDir "%REPO_DIR%" -Action Rollback
-if errorlevel 1 (
-    echo.
-    echo Rollback did not complete - see the messages above.
-    pause <CON
-    exit /b 1
-)
-
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0service_backup.ps1" -RepoDir "%~dp0." -Action Rollback
+set "DG_RESULT=%errorlevel%"
 echo.
-echo Done. Check the build number in Options -^> System Settings.
-pause <CON
-endlocal
-exit /b 0
+if "%DG_RESULT%"=="0" echo Done. Check the build number in Options - System Settings.
+if not "%DG_RESULT%"=="0" echo Rollback did not complete - see the messages above.
+if not defined DART_GAMES_NO_PAUSE pause <CON
+endlocal & exit /b %DG_RESULT%

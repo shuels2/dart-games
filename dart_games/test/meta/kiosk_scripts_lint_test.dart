@@ -78,6 +78,66 @@ void main() {
     });
   });
 
+  group('update_service.bat bridge (P1-1)', () {
+    // The kiosk's OLD update_service.bat (build 918, commit e4fde55) runs
+    // `git pull`, which replaces the file; cmd.exe then keeps reading the
+    // NEW file at the same byte offset. That only works while the new
+    // file's first 145 lines are byte-identical to the old file's. This is
+    // the git blob hash of those 145 lines with LF endings (as stored in
+    // git), so it holds on any machine and any core.autocrlf.
+    const frozenLines = 145;
+    const frozenGitHash = '577f7ea8a2d24bbf3f769888a6fdc167d3d1ef2a';
+
+    List<String> lfLines() => File('update_service.bat')
+        .readAsStringSync()
+        .replaceAll('\r\n', '\n')
+        .split('\n');
+
+    test('the FROZEN prefix is byte-identical to build 918', () {
+      final prefix = '${lfLines().take(frozenLines).join('\n')}\n';
+      final tmp = File(
+          '${Directory.systemTemp.path}/frozen_prefix_${DateTime.now().microsecondsSinceEpoch}.bat')
+        ..writeAsStringSync(prefix);
+      try {
+        final ProcessResult h;
+        try {
+          h = Process.runSync('git', ['hash-object', tmp.path]);
+        } on ProcessException {
+          markTestSkipped('git not available');
+          return;
+        }
+        expect((h.stdout as String).trim(), frozenGitHash,
+            reason: 'never edit update_service.bat above the FROZEN marker - '
+                'a kiosk running the old updater would resume mid-line');
+      } finally {
+        tmp.deleteSync();
+      }
+    });
+
+    test('the FROZEN marker follows the prefix', () {
+      final lines = lfLines();
+      expect(lines.length, greaterThan(frozenLines + 3));
+      expect(lines[frozenLines - 3], startsWith('git pull --ff-only'),
+          reason: 'line 143 is the git pull that replaces the file');
+      expect(lines.skip(frozenLines).take(4).join('\n'), contains('FROZEN'));
+    });
+
+    test('nothing after the prefix uses goto or call :label', () {
+      // Labels are what LF-only batch files break, and this part runs with
+      // whatever line endings the kiosk's git produced. :hold itself is
+      // defined here (the frozen part calls it) - that is allowed.
+      final tail = lfLines().skip(frozenLines).where((l) {
+        final t = l.trimLeft().toLowerCase();
+        return !t.startsWith('rem') && !t.startsWith('::');
+      });
+      final bad = tail.where((l) {
+        final t = l.toLowerCase();
+        return RegExp(r'\bgoto\b').hasMatch(t) || t.contains('call :');
+      }).toList();
+      expect(bad, isEmpty, reason: bad.join('\n'));
+    });
+  });
+
   group('Flutter version has one source of truth (P1-4)', () {
     test(r'$Required in check_flutter_version.ps1 matches pubspec.yaml', () {
       final ps1 = File('check_flutter_version.ps1').readAsStringSync();

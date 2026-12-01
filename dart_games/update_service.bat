@@ -8,12 +8,6 @@ REM Prompts you to pick a branch from origin, checks it out,
 REM pulls, recompiles the server, rebuilds the Flutter web app,
 REM and restarts the DartGamesServer service.
 REM
-REM Safety net: once the service is stopped, the running build and
-REM all data are copied to backups\<timestamp>\ (service_backup.ps1).
-REM If any later step fails, or the new build does not answer after
-REM starting, the backup is restored and the old build restarted
-REM automatically. rollback_service.bat restores a backup by hand.
-REM
 REM Run as Administrator. Assumes install_service.bat has been
 REM run successfully at least once.
 REM ============================================================
@@ -23,11 +17,6 @@ set REPO_DIR=%~dp0
 if "%REPO_DIR:~-1%"=="\" set REPO_DIR=%REPO_DIR:~0,-1%
 set SERVER_DIR=%REPO_DIR%\server
 set WINSW_EXE=%REPO_DIR%\dart-games-service.exe
-set WINSW_XML=%REPO_DIR%\dart-games-service.xml
-REM Must match SERVER_EXE in install_service.bat.
-set SERVER_EXE=%SERVER_DIR%\build\cli\bundle\bin\server.exe
-set BACKUP_PS1=powershell -NoProfile -ExecutionPolicy Bypass -File "%REPO_DIR%\service_backup.ps1" -RepoDir "%REPO_DIR%"
-set "BACKUP_DIR="
 
 net session >nul 2>&1
 if errorlevel 1 (
@@ -155,197 +144,35 @@ git pull --ff-only
 if errorlevel 1 ( echo ERROR: git pull failed. & popd & call :hold & exit /b 1 )
 popd
 
-REM ---- Check the Flutter SDK BEFORE stopping the service. Runs after
-REM      the pull so the minimum comes from the code being deployed. An
-REM      out-of-date SDK fails here with the old version still running.
-echo.
-echo   Checking Flutter SDK version...
-call "%REPO_DIR%\check_flutter_version.bat" -Upgrade
-if errorlevel 1 (
-    echo   The service was NOT stopped and is still running the old build.
-    call :hold
-    exit /b 1
-)
-
-echo.
-echo [2/5] Stopping service and backing up...
-"%WINSW_EXE%" stop
-REM Ignore errorlevel - service may not be running, that's OK
-
-REM ---- Back up the running build + data while the service is stopped
-REM      (a consistent SQLite copy). Nothing has been rebuilt yet, so a
-REM      failed backup just restarts the old build and stops here.
-%BACKUP_PS1% -Action Backup
-if errorlevel 1 (
-    echo ERROR: Backup failed - NOT updating. Restarting the current build...
-    "%WINSW_EXE%" start
-    call :hold
-    exit /b 1
-)
-set /p BACKUP_DIR=<"%REPO_DIR%\backups\last_backup.txt"
-
-echo.
-echo [3/5] Recompiling server...
-pushd "%SERVER_DIR%"
-call dart pub get
-if errorlevel 1 ( echo ERROR: dart pub get failed. & popd & goto :rollback )
-REM `dart build cli`, not `dart compile exe`: the sqlite3 package bundles
-REM SQLite through a build hook, which `dart compile` refuses. Output is
-REM build\cli\bundle\bin\server.exe with sqlite3.dll in bundle\lib\.
-REM It deletes build\cli first, which is why the service is stopped above.
-call dart build cli -t bin\server.dart -o build\cli
-if errorlevel 1 ( echo ERROR: dart build cli failed. & popd & goto :rollback )
-popd
-
-REM ---- Point the service at the bundled exe. Services installed before
-REM      the switch to `dart build cli` still name server\bin\server.exe in
-REM      their WinSW XML, which would keep running the old build. WinSW
-REM      reads the XML on every start, so rewriting <executable> is
-REM      enough - no reinstall needed. Set-ServiceExe in
-REM      service_backup.ps1 keeps the password-holding file intact.
-%BACKUP_PS1% -Action SetExe -Exe "%SERVER_EXE%"
-if errorlevel 1 ( echo ERROR: could not update %WINSW_XML%. & goto :rollback )
-
-echo.
-echo [4/5] Rebuilding Flutter web app...
-pushd "%REPO_DIR%"
-
-REM ---- Which build is currently deployed? Stamped into
-REM      build\web\build_number.txt by this script at the end of the
-REM      previous successful run. Absent on the first run after this
-REM      feature landed, hence the 'unknown' default.
-set "PREV_BUILD=unknown"
-if exist "build\web\build_number.txt" set /p PREV_BUILD=<build\web\build_number.txt
-
-REM ---- Compute BUILD_NUMBER exactly the way build.bat does
-REM      (git rev-list --count HEAD, from inside the repo). This is the
-REM      value baked into the bundle via --dart-define and rendered as
-REM      "Build N" at the bottom of the Options -> System Settings
-REM      sidebar, so it is what the operator verifies against.
-set "BUILD_NUMBER="
-for /f %%i in ('git rev-list --count HEAD') do set "BUILD_NUMBER=%%i"
-if "%BUILD_NUMBER%"=="" set "BUILD_NUMBER=dev"
-
-set "COMMIT_SHORT="
-for /f %%i in ('git rev-parse --short HEAD') do set "COMMIT_SHORT=%%i"
-
-echo   Currently deployed: Build %PREV_BUILD%
-echo   Building:           Build %BUILD_NUMBER%  ^(commit %COMMIT_SHORT%^)
-echo.
-
-if exist "build.bat" (
-    call build.bat build web
-) else (
-    call flutter build web --pwa-strategy=none
-)
-if errorlevel 1 ( echo ERROR: flutter build web failed. & popd & goto :rollback )
-
-REM ---- Stamp what we just deployed so the next run can report
-REM      old -^> new, and so the next backup can say which build and
-REM      commit it holds. Lives under build\ which is gitignored.
-> "build\web\build_number.txt" echo %BUILD_NUMBER%
-> "build\web\commit.txt" echo %COMMIT_SHORT%
-popd
-
-echo.
-echo [5/5] Starting service...
-"%WINSW_EXE%" start
-if errorlevel 1 ( echo ERROR: Failed to start service after update. & goto :rollback )
-
-REM ---- "Started" only means the process launched. Wait until the new
-REM      build actually answers the API and serves the web app.
-%BACKUP_PS1% -Action Health
-if errorlevel 1 ( echo ERROR: The new build is not answering. & goto :rollback )
-
-REM ---- Success: keep the newest 3 backups, delete older ones.
-%BACKUP_PS1% -Action Prune -Keep 3
-
-REM ---- Summary. Also written to last_update.txt so the details
-REM      survive even if the console window is lost.
-> "%REPO_DIR%\last_update.txt" (
-    echo Dart Games - last service update
-    echo.
-    echo Branch:   !_TARGET_BRANCH!
-    echo Commit:   %COMMIT_SHORT%
-    echo Build:    %BUILD_NUMBER%   ^(previous: %PREV_BUILD%^)
-    echo.
-    echo Verify in the app: Options -^> System Settings, bottom of the
-    echo left sidebar. It should read "Build %BUILD_NUMBER%".
-)
-
-echo.
-echo ============================================================
-echo  Update complete. Service is running with new code.
-echo ============================================================
-echo.
-echo    Branch:   !_TARGET_BRANCH!
-echo    Commit:   %COMMIT_SHORT%
-echo    Build:    %BUILD_NUMBER%      ^(was: %PREV_BUILD%^)
-echo.
-echo  ------------------------------------------------------------
-echo   HOW TO CONFIRM THE UPDATE WORKED
-echo  ------------------------------------------------------------
-echo    1. Open the app:  http://localhost/
-echo    2. Go to  Options  -^>  System Settings
-echo    3. Look at the BOTTOM of the left sidebar
-echo    4. It must read:
-echo.
-echo             Build %BUILD_NUMBER%
-echo.
-REM ---- Only meaningful when the number actually moved. Re-running the
-REM      updater with no new commits leaves them equal.
-if not "%PREV_BUILD%"=="%BUILD_NUMBER%" (
-    echo    Still showing "Build %PREV_BUILD%"? The browser is serving a
-    echo    cached bundle - hard-refresh with Ctrl+F5.
-    echo.
-)
-echo    This summary is also saved to:
-echo      %REPO_DIR%\last_update.txt
-echo ============================================================
-
-endlocal
-call :hold
-exit /b 0
-
-REM ============================================================
-REM  :rollback - an update step failed after the service was
-REM  stopped. Restore the backup taken in step 2 (program, web app
-REM  and data - only the failed build can have written to the data
-REM  since), restart the old build and check that it answers.
-REM ============================================================
-:rollback
-echo.
-%BACKUP_PS1% -Action AutoRollback -Backup "%BACKUP_DIR%"
-if errorlevel 1 (
-    echo.
-    echo ============================================================
-    echo  ROLLBACK FAILED - the service may be down.
-    echo  Backup: %BACKUP_DIR%
-    echo  Run rollback_service.bat, and check logs\service\
-    echo ============================================================
-) else (
-    echo.
-    echo ============================================================
-    echo  UPDATE FAILED - the kiosk was rolled back and is running
-    echo  the previous build. Nothing was lost.
-    echo  The code is still at the new commit: fix the problem and
-    echo  run update_service.bat again.
-    echo ============================================================
-)
-call :hold
-exit /b 1
-
-REM ============================================================
-REM  :hold - keep the console window open until a key is pressed.
+REM ====================================================================
+REM  FROZEN: everything ABOVE this block is byte-for-byte the
+REM  update_service.bat of build 918 (commit e4fde55). DO NOT EDIT IT.
 REM
-REM  A bare `pause` is not enough here. `pause` reads stdin, and the
-REM  child processes this script runs (`flutter build web`, `dart pub
-REM  get`) leave the inherited stdin handle at EOF. `pause` then reads
-REM  EOF, returns instantly, and the window vanishes before the
-REM  operator can read the summary. Redirecting from CON reattaches
-REM  the real console keyboard so it blocks as intended.
+REM  Why: a kiosk running an older copy of this file reaches the
+REM  `git pull` above, the pull replaces this file, and cmd.exe carries
+REM  on reading the NEW file at the same byte offset. Because the part
+REM  above is unchanged, that offset lands exactly here and the new
+REM  update runs. Change one byte above and an old kiosk resumes in the
+REM  middle of a line. test/meta/kiosk_scripts_lint_test.dart checks the
+REM  hash, and .gitattributes keeps this file's line endings exactly as
+REM  the kiosk's git writes them (they must not change across the pull).
+REM
+REM  Everything the update does now lives in update_service_impl.ps1
+REM  (PowerShell reads LF and CRLF files alike). Below this block:
+REM  straight-line commands only - no goto, no call :label.
+REM ====================================================================
+powershell -NoProfile -ExecutionPolicy Bypass -File "%REPO_DIR%\update_service_impl.ps1" -RepoDir "%REPO_DIR%" -Branch "!_TARGET_BRANCH!"
+set "UPDATE_RESULT=!errorlevel!"
+if not defined DART_GAMES_NO_PAUSE pause <CON
+endlocal & exit /b %UPDATE_RESULT%
+
+REM ============================================================
+REM  :hold - used only by the FROZEN part above, on its error paths.
+REM  Keeps the console window open until a key is pressed. A bare
+REM  `pause` reads stdin, which child processes can leave at EOF;
+REM  redirecting from CON reads the real keyboard.
 REM ============================================================
 :hold
 echo.
-pause <CON
+if not defined DART_GAMES_NO_PAUSE pause <CON
 exit /b 0
