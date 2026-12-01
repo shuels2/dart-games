@@ -142,6 +142,12 @@ it with `-Upgrade` (through `check_flutter_version.bat`):
 - It never moves past `$Required`. Plain `flutter upgrade` would jump
   to the newest stable release, which nobody has tested the app on.
 
+`run_app.bat` and `start_server.bat` run the same check **without**
+`-Upgrade`: an older SDK stops them with a message naming
+`check_flutter_version.bat -Upgrade`, but they never switch the SDK
+themselves. They use the same SDK on PATH, so after
+`update_service.bat` has updated it they pick it up with no extra step.
+
 If the update fails (no network, SDK not a git checkout), the script
 stops before the service is touched. Fix the cause and run it again.
 When the project moves to a new Flutter release, bump `$Required` in

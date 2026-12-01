@@ -28,6 +28,15 @@ echo ============================================================
 call "%~dp0check_python_deps.bat"
 if errorlevel 1 exit /b 1
 
+REM Check only - no -Upgrade. A dev machine may be on a newer SDK on
+REM purpose, and an SDK switch here would be a slow surprise. The
+REM message names the -Upgrade command for anyone who wants it.
+call "%~dp0check_flutter_version.bat"
+if errorlevel 1 (
+    pause
+    exit /b 1
+)
+
 set SERVER_PORT=8080
 set MODE=default
 set LOG_OUTPUT=0
