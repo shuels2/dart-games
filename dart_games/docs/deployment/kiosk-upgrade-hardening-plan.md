@@ -789,3 +789,20 @@ and 8 — and in every failing case the fake kiosk ends up serving build
 - **Release-mode UI runs:** the UI suite runs debug builds; a
   `--release` option for the runner would catch release-only problems
   routinely instead of by a one-off check.
+
+- **Release-mode UI tests do not run in this project** (checked for P2-3):
+  `flutter drive --release` (and `--profile`) of a `play_to_complete`
+  test fails every game the same way, ~20 s in, with an empty failure
+  message - and build 918's code (e4fde55, before the upgrade) fails
+  identically, while the same command in debug mode passes. So it is a
+  property of the test setup outside debug mode, not an upgrade
+  regression; a `--release` runner option is not viable until that is
+  understood. The release build itself was verified instead by loading
+  it from the bundled server in Chrome at desktop size and at four tablet
+  sizes (1024x768, 768x1024, 1366x1024, 1024x1366), home screen and a
+  game setup screen.
+- **Tablet layout (pre-existing, not caused by the upgrade):** at
+  768x1024 portrait the game-setup "Available Players" column is so
+  narrow that names wrap almost a letter per line and the header
+  truncates to "A..."; at 768 and 1024 wide the home filter bar's last
+  filter ("Solo / Team") is cut off at the right edge.
