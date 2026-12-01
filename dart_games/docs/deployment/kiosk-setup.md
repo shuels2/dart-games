@@ -185,8 +185,10 @@ back on it.
    3.50.1 on its own, and backs up the old build and data before
    changing anything (see "Backups and rollback").
 3. Check the app, including a face-landmarks **Re-detect** on one
-   player (System Settings → Admin Options) — that exercises the
-   Python sidecar under the new server build.
+   player: Options → Players → the face icon next to a player with a
+   photo → **Re-detect with mediapipe**. That exercises the Python
+   sidecar under the new server build. If it fails, Options → System
+   Settings → Admin Options → **Diagnose face landmarks** shows why.
 
 No data migration is needed. The SQLite file format is unchanged
 between the SQLite versions involved, and this release has no schema
