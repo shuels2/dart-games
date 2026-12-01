@@ -324,7 +324,7 @@ if !_RST_ATTEMPT! gtr 1 (
         if !errorlevel! neq 0 (
             echo   Backend server also down - restarting...
             call :kill_server_port !_CAT_PORT!
-            start /B "" cmd /C "cd server && dart run bin/server.dart --port !_CAT_PORT! --data-dir ..\!_CAT_DATADIR! >> ..\!_CAT_SERVER_LOG! 2>&1"
+            start /B "" cmd /C "cd server && dart run bin/server.dart --enable-test-routes --port !_CAT_PORT! --data-dir ..\!_CAT_DATADIR! >> ..\!_CAT_SERVER_LOG! 2>&1"
             call :wait_for_server_port !_CAT_PORT!
             if !errorlevel! neq 0 (
                 echo   ERROR: Backend server failed to restart. Marking test as failed.
@@ -450,7 +450,7 @@ for %%G in (%GAMES%) do (
 
         echo Starting backend server for %%G on port !_CAT_PORT!...
         if not exist "!_CAT_DATADIR!" mkdir "!_CAT_DATADIR!"
-        start /B "" cmd /C "cd server && dart run bin/server.dart --port !_CAT_PORT! --data-dir ..\!_CAT_DATADIR! >> ..\!_CAT_SERVER_LOG! 2>&1"
+        start /B "" cmd /C "cd server && dart run bin/server.dart --enable-test-routes --port !_CAT_PORT! --data-dir ..\!_CAT_DATADIR! >> ..\!_CAT_SERVER_LOG! 2>&1"
         call :wait_for_server_port !_CAT_PORT!
         set "_cat_ok=1"
         if !errorlevel! neq 0 (

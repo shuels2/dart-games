@@ -19,7 +19,15 @@ class TestRoutes {
   final sqlite3.Database? _testDb;
   sqlite3.Database get _db => _testDb ?? DatabaseRegistry.current;
 
-  TestRoutes(this._dataDir, [this._testDb]);
+  /// Whether `/reset` may wipe the DEFAULT database, i.e. a request with
+  /// no `X-DB-Session` header. Off by default: the UI tests always send a
+  /// session, so a session-less reset is either a mistake or someone
+  /// else's request - and on a kiosk the default database is the real
+  /// data. See docs/deployment/kiosk-upgrade-hardening-plan.md (P0-1).
+  final bool allowDefaultDbReset;
+
+  TestRoutes(this._dataDir, [this._testDb, bool? allowDefaultDbReset])
+      : allowDefaultDbReset = allowDefaultDbReset ?? false;
 
   Router get router {
     final router = Router();
@@ -39,6 +47,21 @@ class TestRoutes {
     final requestId = request.headers['x-request-id'] ?? 'no-id';
 
     print('[TestRoutes] POST /test/reset  request_id=$requestId');
+
+    final session = request.headers['x-db-session'];
+    if (!allowDefaultDbReset && (session == null || session.isEmpty)) {
+      print('[TestRoutes] REFUSED reset without X-DB-Session  '
+          'request_id=$requestId');
+      return Response.forbidden(
+        jsonEncode({
+          'status': 'error',
+          'message': 'Refusing to reset the default database. Send an '
+              'X-DB-Session header, or start the server with '
+              '--allow-default-db-reset.',
+        }),
+        headers: _jsonHeaders,
+      );
+    }
 
     try {
       // Collect photo paths before deleting rows.

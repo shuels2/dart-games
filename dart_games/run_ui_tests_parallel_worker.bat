@@ -216,7 +216,7 @@ if !_RST_ATTEMPT! gtr 1 (
         if !errorlevel! neq 0 (
             echo   Backend server down - restarting on port %_SERVER_PORT%...
             call :kill_port %_SERVER_PORT%
-            start /B "" cmd /C "cd server && dart run bin/server.dart --port %_SERVER_PORT% --data-dir ..\%_CAT_DATADIR% >> ..\%_CAT_SERVER_LOG% 2>&1"
+            start /B "" cmd /C "cd server && dart run bin/server.dart --enable-test-routes --port %_SERVER_PORT% --data-dir ..\%_CAT_DATADIR% >> ..\%_CAT_SERVER_LOG% 2>&1"
             call :wait_for_server_port %_SERVER_PORT%
             if !errorlevel! neq 0 (
                 echo   ERROR: Backend server failed to restart on port %_SERVER_PORT%. Marking test as failed.

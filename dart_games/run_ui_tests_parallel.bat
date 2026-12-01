@@ -510,7 +510,7 @@ for /l %%N in (1,1,!slot_count!) do (
 
     echo Starting backend server on port !_srv_port! for slot %%N...
     if not exist "!_data_dir!" mkdir "!_data_dir!"
-    start /B "" cmd /C "cd server && dart run bin/server.dart --port !_srv_port! --data-dir ..\!_data_dir! >> ..\!_server_log! 2>&1"
+    start /B "" cmd /C "cd server && dart run bin/server.dart --enable-test-routes --port !_srv_port! --data-dir ..\!_data_dir! >> ..\!_server_log! 2>&1"
 )
 
 echo.
