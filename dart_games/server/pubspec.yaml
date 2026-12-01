@@ -4,7 +4,8 @@ version: 1.0.0
 publish_to: none
 
 environment:
-  sdk: ^3.0.0
+  # Dart 3.14 ships with Flutter 3.50.1 (check_flutter_version.ps1).
+  sdk: ^3.14.0
 
 dependencies:
   shelf: ^1.4.1

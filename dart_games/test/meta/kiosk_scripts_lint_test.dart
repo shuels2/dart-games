@@ -77,4 +77,22 @@ void main() {
       expect(problems, isEmpty, reason: problems.join('\n'));
     });
   });
+
+  group('Flutter version has one source of truth (P1-4)', () {
+    test(r'$Required in check_flutter_version.ps1 matches pubspec.yaml', () {
+      final ps1 = File('check_flutter_version.ps1').readAsStringSync();
+      final required =
+          RegExp(r"\$Required\s*=\s*'([0-9.]+)'").firstMatch(ps1)?.group(1);
+      final pubspec = File('pubspec.yaml').readAsStringSync();
+      final floor = RegExp(r'flutter:\s*"?>=([0-9.]+)"?')
+          .firstMatch(pubspec)
+          ?.group(1);
+      expect(required, isNotNull, reason: r'no $Required in the .ps1');
+      expect(floor, isNotNull,
+          reason: 'pubspec.yaml environment: needs flutter: ">=x.y.z"');
+      expect(required, equals(floor),
+          reason: 'The kiosk installs exactly $required but pubspec.yaml '
+              'asks for >=$floor. Change both together.');
+    });
+  });
 }
