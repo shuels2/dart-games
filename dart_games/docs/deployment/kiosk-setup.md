@@ -124,7 +124,10 @@ When it finishes, browse `http://localhost/` on the kiosk, or
 Run **`update_service.bat` as Administrator**. It pulls, brings the
 Flutter SDK up to the tested version if it is older (before touching
 the service, so a failed SDK update leaves the running build alone),
-rebuilds the server and the web app, and restarts the service.
+stops the service and **backs up the running build and all data**,
+rebuilds the server and the web app, restarts the service and checks
+that it answers. If any step after the backup fails, it **rolls back
+automatically** — see "Backups and rollback" below.
 
 ### Flutter SDK version
 
@@ -170,15 +173,20 @@ Services installed before this change still name
 `server\bin\server.exe` in `dart-games-service.xml`.
 `update_service.bat` rewrites that `<executable>` path on every run
 (WinSW re-reads the XML at each start), so an existing kiosk needs no
-reinstall. The old `server/bin/server.exe` is left on disk and can be
-deleted.
+reinstall. The old `server/bin/server.exe` stays on disk (and in the
+update's backup); a rollback to a pre-change backup puts the service
+back on it.
 
 ### Upgrading a kiosk to the Flutter 3.50 / material_ui release
 
 1. `git pull` by hand — this release changes `update_service.bat`
    itself (see the warning below).
 2. Run `update_service.bat` as Administrator. It updates Flutter to
-   3.50.1 on its own.
+   3.50.1 on its own, and backs up the old build and data before
+   changing anything (see "Backups and rollback").
+3. Check the app, including a face-landmarks **Re-detect** on one
+   player (System Settings → Admin Options) — that exercises the
+   Python sidecar under the new server build.
 
 No data migration is needed. The SQLite file format is unchanged
 between the SQLite versions involved, and this release has no schema
@@ -189,6 +197,46 @@ file from a byte offset as it executes, so if the script's own
 `git pull` step updates `update_service.bat` itself, the rest of the
 run can jump to garbage. Run `git pull` manually beforehand — the
 script's pull then becomes a harmless no-op.
+
+### Backups and rollback
+
+`update_service.bat` (through `service_backup.ps1`) copies, right after
+stopping the service and before rebuilding anything:
+
+| Folder in `backups\<yyyyMMdd-HHmmss>\` | What |
+| --- | --- |
+| `exe\` | the server build the service was running |
+| `web\` | the web app it was serving |
+| `data\` | database, photos and music |
+
+Paths come from `dart-games-service.xml`, so they follow whatever
+`install_service.bat` set up. The XML itself is **not** copied (it
+holds the service password). The data is copied with the service
+stopped, so the SQLite copy is consistent; every copy is checked
+(file count and size) and the backup only counts once a `COMPLETE`
+marker is written. If the backup fails, the update stops and the old
+build is restarted untouched.
+
+**Automatic rollback.** If `dart pub get`, the server build, the web
+build or the service start fails — or the new build does not answer
+`/api/v1/settings` and serve the web app within 60 seconds — the
+updater stops the service, restores program, web app **and data**
+from that backup, points the service back at the old exe, restarts it
+and checks it answers. Restoring data loses nothing: the backup was
+taken with the service stopped, and only the failed build ran since.
+The git checkout stays on the new commit; fix the problem and run the
+updater again.
+
+**Manual rollback** for a problem found later: run
+**`rollback_service.bat` as Administrator**. It lists the backups
+(newest first), restores the one you pick and restarts the service.
+It asks whether to restore the **data** too — *yes* undoes every game,
+player and photo change since that backup; *no* keeps today's data and
+only puts the old program back.
+
+After a successful update the newest **3** backups are kept and older
+ones deleted. Each holds a full copy of the data folder, so allow for
+about three times its size in free disk space.
 
 ### Confirming the update landed
 
@@ -274,7 +322,8 @@ Common failure modes and fixes:
 Run **`uninstall_service.bat` as Administrator**. The service is removed
 and `dart-games-service.xml` (which contains your password) is deleted.
 Compiled artefacts (`server/build/cli/`, `build/web/`, data, log
-files) are left in place — delete them by hand if you want a full reset.
+files, `backups/`) are left in place — delete them by hand if you want
+a full reset.
 
 ## Security notes
 
