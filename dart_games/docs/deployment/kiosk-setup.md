@@ -76,7 +76,9 @@ Treasure Divide pirate hats and glasses.
 
 ## One-time setup
 
-1. **Install Flutter SDK** (provides `dart` + `flutter` on PATH).
+1. **Install Flutter SDK** (provides `dart` + `flutter` on PATH), at
+   least the version set as `MIN_FLUTTER` in `check_flutter_version.bat`.
+   Both service scripts run that check and stop if the SDK is older.
 2. **Install Python 3.9+ and MediaPipe** for the account you will run
    `install_service.bat` from:
    - Download from https://www.python.org/downloads/ and check
@@ -96,7 +98,9 @@ Treasure Divide pirate hats and glasses.
    - Place it in this directory (`dart_games/`)
 4. **Run `install_service.bat` as Administrator**
    (right-click → Run as administrator). It will:
-   - Compile the server to `server/bin/server.exe`
+   - Build the server with `dart build cli` into
+     `server/build/cli/bundle/` (`bin/server.exe` plus the bundled
+     `lib/sqlite3.dll`; see "Why `dart build cli`" below)
    - Run `./build.bat build web`
    - Prompt for the **Windows account** to run the service as
      (format: `DOMAIN\USERNAME` — use `.\USERNAME` for a local account
@@ -116,8 +120,41 @@ When it finishes, browse `http://localhost/` on the kiosk, or
 
 ## Updating after a git pull
 
-Run **`update_service.bat` as Administrator**. It pulls, recompiles
-the server, rebuilds the web app, and restarts the service.
+Run **`update_service.bat` as Administrator**. It pulls, checks the
+Flutter SDK version (before touching the service, so an old SDK leaves
+the running build alone), rebuilds the server and the web app, and
+restarts the service.
+
+### Why `dart build cli`
+
+The server's `sqlite3` package (3.x) bundles its own SQLite through a
+Dart build hook. `dart compile exe` refuses packages with build hooks
+(`'dart compile' does not support build hooks, use 'dart build'
+instead`), so both service scripts use
+`dart build cli -t bin\server.dart -o build\cli`. The result is
+`server/build/cli/bundle/bin/server.exe` with `sqlite3.dll` in
+`bundle/lib/`; the exe finds the DLL relative to itself, so run it from
+inside the bundle rather than copying it out. `dart build cli` deletes
+`build/cli` before each build, which is why the service is stopped
+first.
+
+Services installed before this change still name
+`server\bin\server.exe` in `dart-games-service.xml`.
+`update_service.bat` rewrites that `<executable>` path on every run
+(WinSW re-reads the XML at each start), so an existing kiosk needs no
+reinstall. The old `server/bin/server.exe` is left on disk and can be
+deleted.
+
+### Upgrading a kiosk to the Flutter 3.50 / material_ui release
+
+1. `flutter upgrade` (must reach the `MIN_FLUTTER` version).
+2. `git pull` by hand — this release changes `update_service.bat`
+   itself (see the warning below).
+3. Run `update_service.bat` as Administrator.
+
+No data migration is needed. The SQLite file format is unchanged
+between the SQLite versions involved, and this release has no schema
+changes; the server's own migration system runs on start as usual.
 
 ⚠️ **Pull first, then run the updater.** `cmd.exe` re-reads a batch
 file from a byte offset as it executes, so if the script's own
@@ -208,7 +245,7 @@ Common failure modes and fixes:
 
 Run **`uninstall_service.bat` as Administrator**. The service is removed
 and `dart-games-service.xml` (which contains your password) is deleted.
-Compiled artefacts (`server/bin/server.exe`, `build/web/`, data, log
+Compiled artefacts (`server/build/cli/`, `build/web/`, data, log
 files) are left in place — delete them by hand if you want a full reset.
 
 ## Security notes

@@ -9,7 +9,8 @@ REM a WinSW config, and installs/starts the DartGamesServer
 REM Windows service.
 REM
 REM Prerequisites (one-time):
-REM   1. Flutter SDK on PATH      (provides dart + flutter)
+REM   1. Flutter SDK on PATH      (provides dart + flutter), at least
+REM      the version in check_flutter_version.bat
 REM   2. WinSW exe placed here:   %~dp0dart-games-service.exe
 REM      Download WinSW-x64.exe from
 REM        https://github.com/winsw/winsw/releases
@@ -30,7 +31,12 @@ REM SERVICE_USER is prompted in Step 3 (defaults to the current %USERNAME%).
 set REPO_DIR=%~dp0
 if "%REPO_DIR:~-1%"=="\" set REPO_DIR=%REPO_DIR:~0,-1%
 set SERVER_DIR=%REPO_DIR%\server
-set SERVER_EXE=%SERVER_DIR%\bin\server.exe
+REM Built by `dart build cli` (not `dart compile exe`): the sqlite3
+REM package bundles its own SQLite through a build hook, which only
+REM `dart build` supports. The bundle keeps sqlite3.dll in
+REM bundle\lib\ next to bundle\bin\, so the exe must stay inside it.
+set SERVER_BUNDLE=%SERVER_DIR%\build\cli
+set SERVER_EXE=%SERVER_BUNDLE%\bundle\bin\server.exe
 set WEB_ROOT=%REPO_DIR%\build\web
 set DATA_DIR=%SERVER_DIR%\data
 set LOG_DIR=%REPO_DIR%\logs\service
@@ -92,13 +98,19 @@ if errorlevel 1 (
     exit /b 1
 )
 
+call "%REPO_DIR%\check_flutter_version.bat"
+if errorlevel 1 (
+    pause
+    exit /b 1
+)
+
 REM ============================================================
 REM Step 1: Compile server to native exe (skip if exists)
 REM ============================================================
 echo.
 echo [1/4] Compiling server to native exe...
 if exist "%SERVER_EXE%" (
-    echo   server.exe already exists - skipping compile.
+    echo   server.exe already exists - skipping build.
     echo   ^(delete "%SERVER_EXE%" to force a rebuild^)
 ) else (
     pushd "%SERVER_DIR%"
@@ -112,9 +124,11 @@ if exist "%SERVER_EXE%" (
             exit /b 1
         )
     )
-    call dart compile exe bin\server.dart -o bin\server.exe
+    REM NOTE: `dart build cli` deletes its output folder first, so -o
+    REM must be a folder used for nothing else.
+    call dart build cli -t bin\server.dart -o build\cli
     if errorlevel 1 (
-        echo ERROR: dart compile exe failed.
+        echo ERROR: dart build cli failed.
         popd
         pause
         exit /b 1

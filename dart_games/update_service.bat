@@ -17,6 +17,9 @@ set REPO_DIR=%~dp0
 if "%REPO_DIR:~-1%"=="\" set REPO_DIR=%REPO_DIR:~0,-1%
 set SERVER_DIR=%REPO_DIR%\server
 set WINSW_EXE=%REPO_DIR%\dart-games-service.exe
+set WINSW_XML=%REPO_DIR%\dart-games-service.xml
+REM Must match SERVER_EXE in install_service.bat.
+set SERVER_EXE=%SERVER_DIR%\build\cli\bundle\bin\server.exe
 
 net session >nul 2>&1
 if errorlevel 1 (
@@ -144,6 +147,18 @@ git pull --ff-only
 if errorlevel 1 ( echo ERROR: git pull failed. & popd & call :hold & exit /b 1 )
 popd
 
+REM ---- Check the Flutter SDK BEFORE stopping the service. Runs after
+REM      the pull so the minimum comes from the code being deployed. An
+REM      out-of-date SDK fails here with the old version still running.
+echo.
+echo   Checking Flutter SDK version...
+call "%REPO_DIR%\check_flutter_version.bat"
+if errorlevel 1 (
+    echo   The service was NOT stopped and is still running the old build.
+    call :hold
+    exit /b 1
+)
+
 echo.
 echo [2/5] Stopping service...
 "%WINSW_EXE%" stop
@@ -154,9 +169,29 @@ echo [3/5] Recompiling server...
 pushd "%SERVER_DIR%"
 call dart pub get
 if errorlevel 1 ( echo ERROR: dart pub get failed. & popd & call :hold & exit /b 1 )
-call dart compile exe bin\server.dart -o bin\server.exe
-if errorlevel 1 ( echo ERROR: dart compile exe failed. & popd & call :hold & exit /b 1 )
+REM `dart build cli`, not `dart compile exe`: the sqlite3 package bundles
+REM SQLite through a build hook, which `dart compile` refuses. Output is
+REM build\cli\bundle\bin\server.exe with sqlite3.dll in bundle\lib\.
+REM It deletes build\cli first, which is why the service is stopped above.
+call dart build cli -t bin\server.dart -o build\cli
+if errorlevel 1 ( echo ERROR: dart build cli failed. & popd & call :hold & exit /b 1 )
 popd
+
+REM ---- Point the service at the bundled exe. Services installed before
+REM      the switch to `dart build cli` still name server\bin\server.exe in
+REM      their WinSW XML, which would keep running the old build. WinSW
+REM      reads the XML on every start, so rewriting <executable> here is
+REM      enough - no reinstall needed. ANSI in and out keeps the file
+REM      byte-for-byte otherwise (it holds the service password), and
+REM      rewriting the existing file keeps its Administrators-only ACL.
+if exist "%WINSW_XML%" (
+    powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+      "$p = $env:WINSW_XML; $enc = [Text.Encoding]::Default;" ^
+      "$x = [IO.File]::ReadAllText($p, $enc);" ^
+      "$n = [regex]::Replace($x, '<executable>[^<]*</executable>', '<executable>' + $env:SERVER_EXE + '</executable>');" ^
+      "if ($n -ne $x) { [IO.File]::WriteAllText($p, $n, $enc); Write-Host '  Service config now points at' $env:SERVER_EXE }"
+    if errorlevel 1 ( echo ERROR: could not update %WINSW_XML%. & call :hold & exit /b 1 )
+)
 
 echo.
 echo [4/5] Rebuilding Flutter web app...
