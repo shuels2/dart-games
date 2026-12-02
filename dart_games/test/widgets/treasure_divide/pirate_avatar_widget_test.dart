@@ -1,6 +1,6 @@
 import 'package:dart_games/models/player.dart';
 import 'package:dart_games/widgets/treasure_divide/pirate_avatar_widget.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────

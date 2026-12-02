@@ -84,7 +84,7 @@ class YourGameAnnouncementHelper {
 **File:** `lib/screens/games/[game_name]/[game_name]_game_screen.dart`
 
 ```dart
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../services/game_announcement_queue_service.dart';
 import '../../../services/[game_name]_announcement_helper.dart';
 

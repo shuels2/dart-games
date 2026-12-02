@@ -22,6 +22,14 @@ echo ============================================================
 call "%~dp0check_python_deps.bat"
 if errorlevel 1 exit /b 1
 
+REM Check only - no -Upgrade (see run_app.bat). `dart run` needs a
+REM Dart new enough for the sqlite3 package's build hook.
+call "%~dp0check_flutter_version.bat"
+if errorlevel 1 (
+    pause
+    exit /b 1
+)
+
 REM Verify server exists
 if not exist "server\bin\server.dart" (
     echo.

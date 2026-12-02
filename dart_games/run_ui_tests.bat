@@ -29,19 +29,30 @@ REM   carnival_derby\save_resume                  -> all save/resume tests
 REM   carnival_derby\save_resume\resume_modal_loads_game_test -> one file
 REM   carnival_derby\save_resume\resume_modal_loads_game_test carnival_derby\save_resume\resume_modal_resave_overwrites_test -> two files
 REM ============================================================
+REM
+REM `--release` / `--profile` (anywhere in the args) select the build mode
+REM for every `flutter drive` call (default debug); they are not filters.
 set "run_all=1"
 set "token_count=0"
+set "UI_DRIVE_MODE="
 
 if not "%~1"=="" (
-    set "run_all=0"
     for %%T in (%*) do (
-        set /a token_count+=1
-        set "_nt=%%T"
-        set "_nt=!_nt:\=/!"
-        set "_nt=!_nt:.dart=!"
-        set "tok!token_count!=!_nt!"
+        if /i "%%T"=="--release" (
+            set "UI_DRIVE_MODE=--release"
+        ) else if /i "%%T"=="--profile" (
+            set "UI_DRIVE_MODE=--profile"
+        ) else (
+            set "run_all=0"
+            set /a token_count+=1
+            set "_nt=%%T"
+            set "_nt=!_nt:\=/!"
+            set "_nt=!_nt:.dart=!"
+            set "tok!token_count!=!_nt!"
+        )
     )
 )
+if defined UI_DRIVE_MODE echo Build mode: !UI_DRIVE_MODE:~2!
 
 REM ============================================================
 REM Pre-flight checks
@@ -324,7 +335,7 @@ if !_RST_ATTEMPT! gtr 1 (
         if !errorlevel! neq 0 (
             echo   Backend server also down - restarting...
             call :kill_server_port !_CAT_PORT!
-            start /B "" cmd /C "cd server && dart run bin/server.dart --port !_CAT_PORT! --data-dir ..\!_CAT_DATADIR! >> ..\!_CAT_SERVER_LOG! 2>&1"
+            start /B "" cmd /C "cd server && dart run bin/server.dart --enable-test-routes --port !_CAT_PORT! --data-dir ..\!_CAT_DATADIR! >> ..\!_CAT_SERVER_LOG! 2>&1"
             call :wait_for_server_port !_CAT_PORT!
             if !errorlevel! neq 0 (
                 echo   ERROR: Backend server failed to restart. Marking test as failed.
@@ -336,7 +347,7 @@ if !_RST_ATTEMPT! gtr 1 (
 )
 if "!_RST_ABORT!"=="1" goto :run_single_test_done
 
-start /B "" cmd /C "flutter drive --driver=test_driver/!_RST_DRIVER! --target=!_RST_TARGET! -d chrome --dart-define=SERVER_PORT=!_CAT_PORT! --dart-define=OVERFLOW_TRAP=true --web-browser-flag=--start-maximized --browser-dimension=1920x1080 >> "!_RST_LOG!" 2>&1"
+start /B "" cmd /C "flutter drive !UI_DRIVE_MODE! --driver=test_driver/!_RST_DRIVER! --target=!_RST_TARGET! -d chrome --dart-define=SERVER_PORT=!_CAT_PORT! --dart-define=OVERFLOW_TRAP=true --web-browser-flag=--start-maximized --browser-dimension=1920x1080 >> "!_RST_LOG!" 2>&1"
 
 powershell -NoProfile -Command "$log='!_RST_LOG!';$done=$false;$elapsed=0;while(-not $done -and $elapsed -lt 600){Start-Sleep 3;$elapsed+=3;try{$c=[System.IO.File]::ReadAllText($log);if($c -match 'All tests passed|Some tests failed|Application finished|Failed to compile application'){$done=$true}}catch{}};Start-Sleep 10;Get-Process chrome -ErrorAction SilentlyContinue|Stop-Process -Force -ErrorAction SilentlyContinue;Start-Sleep 10;$found=$false;for($i=0;$i -lt 30;$i++){try{$c=[System.IO.File]::ReadAllText($log);$found=($c -match 'All tests passed') -and (-not ($c -match 'Some tests failed')) -and (-not ($c -match 'Failure Details:'));break}catch{Start-Sleep 1}};exit $(if($found){0}else{1})"
 
@@ -450,7 +461,7 @@ for %%G in (%GAMES%) do (
 
         echo Starting backend server for %%G on port !_CAT_PORT!...
         if not exist "!_CAT_DATADIR!" mkdir "!_CAT_DATADIR!"
-        start /B "" cmd /C "cd server && dart run bin/server.dart --port !_CAT_PORT! --data-dir ..\!_CAT_DATADIR! >> ..\!_CAT_SERVER_LOG! 2>&1"
+        start /B "" cmd /C "cd server && dart run bin/server.dart --enable-test-routes --port !_CAT_PORT! --data-dir ..\!_CAT_DATADIR! >> ..\!_CAT_SERVER_LOG! 2>&1"
         call :wait_for_server_port !_CAT_PORT!
         set "_cat_ok=1"
         if !errorlevel! neq 0 (
@@ -579,13 +590,17 @@ echo Dart Games UI Automation Test Runner
 echo ========================================
 echo.
 echo USAGE:
-echo   run_ui_tests.bat [filter1] [filter2] ...
+echo   run_ui_tests.bat [--release^|--profile] [filter1] [filter2] ...
 echo   run_ui_tests.bat /?
 echo.
 echo DESCRIPTION:
 echo   Runs UI automation tests for the Dart Games application.
 echo   Automatically discovers all *_test.dart files under integration_test/.
 echo   Each test file runs in its own flutter drive process.
+echo.
+echo BUILD MODE:
+echo   --release / --profile run every test against that build mode
+echo   instead of debug. They are not filters.
 echo.
 echo FILTERING:
 echo   Without arguments, runs ALL test files.

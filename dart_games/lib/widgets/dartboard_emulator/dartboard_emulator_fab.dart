@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:dart_games/constants/test_keys.dart';
 import 'dartboard_emulator_controller.dart';
 import 'dartboard_emulator_config.dart';

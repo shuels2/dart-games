@@ -1,7 +1,8 @@
 import 'dart:convert' show JsonEncoder, base64Encode;
 import 'dart:io' show File;
+import 'dart:typed_data' show Uint8List;
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData, rootBundle;
 import 'package:file_picker/file_picker.dart';
 import 'package:provider/provider.dart';
@@ -327,24 +328,24 @@ class _OptionsScreenState extends State<OptionsScreen> {
           : ['mp3', 'wav', 'wma', 'ogg', 'aac'];
 
       debugPrint('Opening file picker...');
-      FilePickerResult? result = await FilePicker.platform.pickFiles(
+      // file_picker 12+: pickFile() returns the PlatformFile directly
+      // (null on cancel), and bytes are read on demand via readAsBytes().
+      final file = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: allowedExtensions,
-        withData: kIsWeb, // Get bytes on web since paths aren't available
-        withReadStream: false,
       );
 
-      debugPrint('File picker result: $result');
+      debugPrint('File picker result: ${file?.name}');
 
-      if (result != null && result.files.isNotEmpty) {
-        final file = result.files.single;
+      if (file != null) {
         final fileName = file.name;
-        final fileSize = file.size;
-        final hasBytes = file.bytes != null;
+        final fileSize = file.lengthSync() ?? await file.length() ?? 0;
+        // Web has no file paths, so the upload needs the bytes.
+        final Uint8List? fileBytes = kIsWeb ? await file.readAsBytes() : null;
 
-        debugPrint('Selected file: $fileName, size: $fileSize, hasBytes: $hasBytes');
+        debugPrint('Selected file: $fileName, size: $fileSize, hasBytes: ${fileBytes != null}');
 
-        if (kIsWeb && file.bytes == null) {
+        if (kIsWeb && (fileBytes == null || fileBytes.isEmpty)) {
           throw Exception('Could not read file bytes. Please try again.');
         }
 
@@ -367,7 +368,7 @@ class _OptionsScreenState extends State<OptionsScreen> {
           await musicService.addMusicFile(
             fileName: fileName,
             filePath: kIsWeb ? null : file.path, // path not available on web
-            fileBytes: file.bytes,
+            fileBytes: fileBytes,
           );
 
           debugPrint('Music file added, reloading list...');

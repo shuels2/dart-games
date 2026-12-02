@@ -37,7 +37,9 @@ void main() {
   setUp(() {
     database = Database(':memory:');
     dataDir = Directory.systemTemp.createTempSync('test_routes_test_').path;
-    testHandler = TestRoutes(dataDir, database.rawDb).router.call;
+    // These tests reset an in-memory database without an X-DB-Session
+    // header, so they opt in to resetting the default database.
+    testHandler = TestRoutes(dataDir, database.rawDb, true).router.call;
     playerHandler = PlayerRoutes(dataDir, database.rawDb).router.call;
     savedGameHandler = SavedGameRoutes(database.rawDb).router.call;
   });
@@ -263,6 +265,41 @@ void main() {
         );
         expect(await _readJson(gamesResponse) as List, isEmpty);
       });
+        group('default-database guard (P0-1)', () {
+      test('refuses a reset without X-DB-Session by default', () async {
+        final guarded = TestRoutes(dataDir, database.rawDb).router.call;
+        final response = await guarded(
+          Request('POST', Uri.parse('http://localhost/reset')),
+        );
+        expect(response.statusCode, equals(403));
+        final body = await _readJson(response) as Map<String, dynamic>;
+        expect(body['status'], equals('error'));
+      });
+
+      test('refusal leaves the data in place', () async {
+        await playerHandler(_jsonRequest('POST', '/', {
+          'id': 'p1',
+          'name': 'Keep Me',
+          'createdAt': '2026-12-01T00:00:00.000',
+        }));
+        final guarded = TestRoutes(dataDir, database.rawDb).router.call;
+        await guarded(Request('POST', Uri.parse('http://localhost/reset')));
+        final players = await playerHandler(
+          Request('GET', Uri.parse('http://localhost/')),
+        );
+        expect(await _readJson(players) as List, hasLength(1));
+      });
+
+      test('allows a reset that names a session', () async {
+        final guarded = TestRoutes(dataDir, database.rawDb).router.call;
+        final response = await guarded(Request(
+          'POST',
+          Uri.parse('http://localhost/reset'),
+          headers: {'x-db-session': 'session-abc'},
+        ));
+        expect(response.statusCode, equals(200));
+      });
     });
+  });
   });
 }

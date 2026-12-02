@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'providers/dartboard_provider.dart';
@@ -172,7 +172,6 @@ Future<void> _preloadFonts() async {
   GoogleFonts.montserrat(fontWeight: FontWeight.w300);
   GoogleFonts.montserrat(fontWeight: FontWeight.w500);
   GoogleFonts.montserrat(fontWeight: FontWeight.w900);
-  GoogleFonts.robotoCondensed(fontWeight: FontWeight.w300);
 
   // Preload Target Tag fonts
   GoogleFonts.fredoka(fontWeight: FontWeight.w400);
@@ -220,7 +219,7 @@ Future<void> _preloadFonts() async {
   // Only the app's base font blocks the first frame. The game display fonts
   // are requested above and awaited in the background: nothing on the home
   // screen needs them, and the splash gives them ~1s of head start before any
-  // game screen can be reached. Awaiting all 17 families here delayed first
+  // game screen can be reached. Awaiting every family here delayed first
   // paint by the slowest of them.
   await GoogleFonts.pendingFonts([GoogleFonts.nunito()]);
 
@@ -229,7 +228,6 @@ Future<void> _preloadFonts() async {
     GoogleFonts.bangers(),
     GoogleFonts.luckiestGuy(),
     GoogleFonts.montserrat(),
-    GoogleFonts.robotoCondensed(),
     GoogleFonts.fredoka(),
     GoogleFonts.creepster(),
     GoogleFonts.pirataOne(),

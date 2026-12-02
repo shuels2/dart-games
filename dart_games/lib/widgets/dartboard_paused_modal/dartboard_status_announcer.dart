@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'dartboard_pause_observer.dart';
 import 'package:dart_games/providers/dartboard_provider.dart';

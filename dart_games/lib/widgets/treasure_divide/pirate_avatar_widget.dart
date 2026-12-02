@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../models/player.dart';
 import '../../models/treasure_divide_game.dart';
 import '../player_avatar_widget.dart';

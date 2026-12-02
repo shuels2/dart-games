@@ -58,7 +58,7 @@
 //     14 runResumeResaveOverwritesTest       re-saving overwrites, never dupes
 //     15 runResumeButtonEnabledAfterResaveTest button still works afterwards
 //     16 runResumeAutoDeletesOnCompletionTest finishing clears the save
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dart_games/services/save_game_service.dart';
 

@@ -10,7 +10,7 @@
 // resolves each font family to, NOT the actual font seen in-app. The
 // per-fontSize comparisons are still useful — the same fallback applies
 // uniformly across games, so smaller fontSize = smaller measured height.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 

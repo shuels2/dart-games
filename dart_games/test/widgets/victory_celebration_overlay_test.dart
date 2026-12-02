@@ -2,7 +2,7 @@
 // the same nine-line parameter block. These tests pin the shared defaults and
 // the two things the extraction had to keep expressible.
 import 'package:confetti/confetti.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dart_games/widgets/victory_celebration_overlay.dart';
 

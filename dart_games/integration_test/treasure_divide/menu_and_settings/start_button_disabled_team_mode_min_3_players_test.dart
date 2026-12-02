@@ -3,7 +3,7 @@
 // Verifies SET SAIL! button enable/disable in Team mode:
 //   - Disabled with 0, 1, 2 players (Team minimum is 3)
 //   - Enabled when 3rd player is added
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 

@@ -59,6 +59,20 @@ class FaceLandmarksService {
   /// Cached sidecar script path.
   String? _sidecarPath;
 
+  /// Folder holding `mediapipe_sidecar.py` and `face_landmarker.task`, set
+  /// by `--sidecar-dir`. Checked before any other location. Without it the
+  /// bundled kiosk exe (`server/build/cli/bundle/bin/server.exe`) only
+  /// finds the sidecar through the working-directory fallback.
+  String? _sidecarDir;
+
+  /// Points the service at an explicit sidecar folder (`--sidecar-dir`).
+  /// Null clears it. The environment variable `DART_GAMES_SIDECAR_DIR` is
+  /// used when this is not set.
+  void configureSidecarDir(String? dir) {
+    _sidecarDir = (dir == null || dir.isEmpty) ? null : dir;
+    _sidecarPath = null;
+  }
+
   /// Whether availability was already checked and failed (cached negative).
   bool? _availabilityResult;
 
@@ -328,6 +342,19 @@ class FaceLandmarksService {
   String? _resolveSidecarPath() {
     if (_sidecarPath != null) return _sidecarPath;
 
+    // 1. Explicit folder: --sidecar-dir, then DART_GAMES_SIDECAR_DIR.
+    final explicit =
+        _sidecarDir ?? Platform.environment['DART_GAMES_SIDECAR_DIR'];
+    if (explicit != null && explicit.isNotEmpty) {
+      final candidate = path.join(explicit, 'mediapipe_sidecar.py');
+      if (File(candidate).existsSync()) {
+        _sidecarPath = candidate;
+        return _sidecarPath;
+      }
+      stderr.writeln('[FaceLandmarksService] sidecar dir $explicit has no '
+          'mediapipe_sidecar.py; trying the default locations');
+    }
+
     // Platform.script is the URI of the currently-executing script.
     // For `dart run bin/server.dart` it ends with `.../bin/server.dart`.
     // Walk up to the package root (parent of `bin/`).
@@ -413,6 +440,8 @@ class FaceLandmarksService {
       'workingDirectory': Directory.current.path,
       'scriptPath': Platform.script.toFilePath(),
       'envOverride': Platform.environment['DART_GAMES_PYTHON'],
+      'sidecarDirOverride':
+          _sidecarDir ?? Platform.environment['DART_GAMES_SIDECAR_DIR'],
       'platform': '${Platform.operatingSystem} ${Platform.operatingSystemVersion}',
     };
   }
@@ -422,6 +451,7 @@ class FaceLandmarksService {
   void resetForTesting() {
     _pythonCmd = null;
     _sidecarPath = null;
+    _sidecarDir = null;
     _availabilityResult = null;
   }
 

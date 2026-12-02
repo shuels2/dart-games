@@ -46,8 +46,14 @@ REM   `--max-workers=` are treated as filter tokens like before, so
 REM   the flag does NOT set run_all=0 by itself — a run of
 REM   `run_ui_tests_parallel.bat --max-workers=3` still runs every
 REM   game (in batches of 3), matching the "no args = run all" idiom.
+REM
+REM BUILD MODE: `--release` or `--profile` (anywhere in the args) runs every
+REM test against that build mode instead of debug. It travels to the
+REM worker(s) in UI_DRIVE_MODE (inherited through `start`) and is appended
+REM to each `flutter drive` call. It is not a filter token.
 REM ============================================================
 if not defined MAX_WORKERS set "MAX_WORKERS=5"
+set "UI_DRIVE_MODE="
 
 set "run_all=1"
 set "token_count=0"
@@ -59,6 +65,10 @@ if not "%~1"=="" (
         REM Match `--max-workers=<N>` prefix (14 chars).
         if /i "!_arg:~0,14!"=="--max-workers=" (
             set "MAX_WORKERS=!_arg:~14!"
+        ) else if /i "!_arg!"=="--release" (
+            set "UI_DRIVE_MODE=--release"
+        ) else if /i "!_arg!"=="--profile" (
+            set "UI_DRIVE_MODE=--profile"
         ) else (
             set "run_all=0"
             set /a token_count+=1
@@ -251,6 +261,7 @@ echo.
 echo Games:    !game_list!
 echo Games:    !worker_count! total
 echo Slots:    !slot_count! concurrent ^(MAX_WORKERS=!MAX_WORKERS!^)
+if defined UI_DRIVE_MODE (echo Mode:     !UI_DRIVE_MODE:~2! build) else (echo Mode:     debug build)
 echo Output:   %_PARALLEL_DIR%
 echo.
 echo Slot Port Assignments ^(games rotate through these ports as slots free up^):
@@ -510,7 +521,7 @@ for /l %%N in (1,1,!slot_count!) do (
 
     echo Starting backend server on port !_srv_port! for slot %%N...
     if not exist "!_data_dir!" mkdir "!_data_dir!"
-    start /B "" cmd /C "cd server && dart run bin/server.dart --port !_srv_port! --data-dir ..\!_data_dir! >> ..\!_server_log! 2>&1"
+    start /B "" cmd /C "cd server && dart run bin/server.dart --enable-test-routes --port !_srv_port! --data-dir ..\!_data_dir! >> ..\!_server_log! 2>&1"
 )
 
 echo.
@@ -873,7 +884,7 @@ echo          [PARALLEL MODE]
 echo ========================================
 echo.
 echo USAGE:
-echo   run_ui_tests_parallel.bat [--max-workers=N] [filter1] [filter2] ...
+echo   run_ui_tests_parallel.bat [--max-workers=N] [--release^|--profile] [filter1] ...
 echo   run_ui_tests_parallel.bat /?
 echo.
 echo DESCRIPTION:
@@ -894,6 +905,12 @@ echo   --max-workers=N   Cap concurrent workers. Default 5. Highest
 echo                     precedence — overrides MAX_WORKERS env var.
 echo   MAX_WORKERS       Env var override for the default. Applies
 echo                     when --max-workers=N is not passed.
+echo.
+echo BUILD MODE:
+echo   --release         Run every test against a release build
+echo   --profile         ... or a profile build. Default: debug.
+echo                     Release compiles are slower; the per-file
+echo                     600s budget still applies.
 echo.
 echo SLOT PORT ASSIGNMENTS (fixed per slot, games rotate through):
 set "_help_n=0"
@@ -932,6 +949,9 @@ echo     run_ui_tests_parallel.bat reef_royale/gameplay
 echo.
 echo   Run a specific test file:
 echo     run_ui_tests_parallel.bat save_modal_back_0_darts
+echo.
+echo   Run every game against a release build, 3 at a time:
+echo     run_ui_tests_parallel.bat --release --max-workers=3
 echo.
 echo NOTES:
 echo   - Requires 16GB+ RAM recommended when MAX_WORKERS >= 5

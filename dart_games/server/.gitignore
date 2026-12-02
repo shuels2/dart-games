@@ -1,7 +1,8 @@
 # Dependencies
 .dart_tool/
 .packages
-pubspec.lock
+# pubspec.lock IS tracked: the kiosk builds with --enforce-lockfile so it
+# gets exactly the package versions that were tested.
 
 # Runtime data
 data/

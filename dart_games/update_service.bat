@@ -144,127 +144,35 @@ git pull --ff-only
 if errorlevel 1 ( echo ERROR: git pull failed. & popd & call :hold & exit /b 1 )
 popd
 
-echo.
-echo [2/5] Stopping service...
-"%WINSW_EXE%" stop
-REM Ignore errorlevel - service may not be running, that's OK
-
-echo.
-echo [3/5] Recompiling server...
-pushd "%SERVER_DIR%"
-call dart pub get
-if errorlevel 1 ( echo ERROR: dart pub get failed. & popd & call :hold & exit /b 1 )
-call dart compile exe bin\server.dart -o bin\server.exe
-if errorlevel 1 ( echo ERROR: dart compile exe failed. & popd & call :hold & exit /b 1 )
-popd
-
-echo.
-echo [4/5] Rebuilding Flutter web app...
-pushd "%REPO_DIR%"
-
-REM ---- Which build is currently deployed? Stamped into
-REM      build\web\build_number.txt by this script at the end of the
-REM      previous successful run. Absent on the first run after this
-REM      feature landed, hence the 'unknown' default.
-set "PREV_BUILD=unknown"
-if exist "build\web\build_number.txt" set /p PREV_BUILD=<build\web\build_number.txt
-
-REM ---- Compute BUILD_NUMBER exactly the way build.bat does
-REM      (git rev-list --count HEAD, from inside the repo). This is the
-REM      value baked into the bundle via --dart-define and rendered as
-REM      "Build N" at the bottom of the Options -> System Settings
-REM      sidebar, so it is what the operator verifies against.
-set "BUILD_NUMBER="
-for /f %%i in ('git rev-list --count HEAD') do set "BUILD_NUMBER=%%i"
-if "%BUILD_NUMBER%"=="" set "BUILD_NUMBER=dev"
-
-set "COMMIT_SHORT="
-for /f %%i in ('git rev-parse --short HEAD') do set "COMMIT_SHORT=%%i"
-
-echo   Currently deployed: Build %PREV_BUILD%
-echo   Building:           Build %BUILD_NUMBER%  ^(commit %COMMIT_SHORT%^)
-echo.
-
-if exist "build.bat" (
-    call build.bat build web
-) else (
-    call flutter build web --pwa-strategy=none
-)
-if errorlevel 1 ( echo ERROR: flutter build web failed. & popd & call :hold & exit /b 1 )
-
-REM ---- Stamp what we just deployed so the next run can report
-REM      old -^> new. Lives under build\ which is gitignored.
-> "build\web\build_number.txt" echo %BUILD_NUMBER%
-popd
-
-echo.
-echo [5/5] Starting service...
-"%WINSW_EXE%" start
-if errorlevel 1 (
-    echo ERROR: Failed to start service after update.
-    echo Check logs in logs\service\
-    call :hold
-    exit /b 1
-)
-
-REM ---- Summary. Also written to last_update.txt so the details
-REM      survive even if the console window is lost.
-> "%REPO_DIR%\last_update.txt" (
-    echo Dart Games - last service update
-    echo.
-    echo Branch:   !_TARGET_BRANCH!
-    echo Commit:   %COMMIT_SHORT%
-    echo Build:    %BUILD_NUMBER%   ^(previous: %PREV_BUILD%^)
-    echo.
-    echo Verify in the app: Options -^> System Settings, bottom of the
-    echo left sidebar. It should read "Build %BUILD_NUMBER%".
-)
-
-echo.
-echo ============================================================
-echo  Update complete. Service is running with new code.
-echo ============================================================
-echo.
-echo    Branch:   !_TARGET_BRANCH!
-echo    Commit:   %COMMIT_SHORT%
-echo    Build:    %BUILD_NUMBER%      ^(was: %PREV_BUILD%^)
-echo.
-echo  ------------------------------------------------------------
-echo   HOW TO CONFIRM THE UPDATE WORKED
-echo  ------------------------------------------------------------
-echo    1. Open the app:  http://localhost/
-echo    2. Go to  Options  -^>  System Settings
-echo    3. Look at the BOTTOM of the left sidebar
-echo    4. It must read:
-echo.
-echo             Build %BUILD_NUMBER%
-echo.
-REM ---- Only meaningful when the number actually moved. Re-running the
-REM      updater with no new commits leaves them equal.
-if not "%PREV_BUILD%"=="%BUILD_NUMBER%" (
-    echo    Still showing "Build %PREV_BUILD%"? The browser is serving a
-    echo    cached bundle - hard-refresh with Ctrl+F5.
-    echo.
-)
-echo    This summary is also saved to:
-echo      %REPO_DIR%\last_update.txt
-echo ============================================================
-
-endlocal
-call :hold
-exit /b 0
+REM ====================================================================
+REM  FROZEN: everything ABOVE this block is byte-for-byte the
+REM  update_service.bat of build 918 (commit e4fde55). DO NOT EDIT IT.
+REM
+REM  Why: a kiosk running an older copy of this file reaches the
+REM  `git pull` above, the pull replaces this file, and cmd.exe carries
+REM  on reading the NEW file at the same byte offset. Because the part
+REM  above is unchanged, that offset lands exactly here and the new
+REM  update runs. Change one byte above and an old kiosk resumes in the
+REM  middle of a line. test/meta/kiosk_scripts_lint_test.dart checks the
+REM  hash, and .gitattributes keeps this file's line endings exactly as
+REM  the kiosk's git writes them (they must not change across the pull).
+REM
+REM  Everything the update does now lives in update_service_impl.ps1
+REM  (PowerShell reads LF and CRLF files alike). Below this block:
+REM  straight-line commands only - no goto, no call :label.
+REM ====================================================================
+powershell -NoProfile -ExecutionPolicy Bypass -File "%REPO_DIR%\update_service_impl.ps1" -RepoDir "%REPO_DIR%" -Branch "!_TARGET_BRANCH!"
+set "UPDATE_RESULT=!errorlevel!"
+if not defined DART_GAMES_NO_PAUSE pause <CON
+endlocal & exit /b %UPDATE_RESULT%
 
 REM ============================================================
-REM  :hold - keep the console window open until a key is pressed.
-REM
-REM  A bare `pause` is not enough here. `pause` reads stdin, and the
-REM  child processes this script runs (`flutter build web`, `dart pub
-REM  get`) leave the inherited stdin handle at EOF. `pause` then reads
-REM  EOF, returns instantly, and the window vanishes before the
-REM  operator can read the summary. Redirecting from CON reattaches
-REM  the real console keyboard so it blocks as intended.
+REM  :hold - used only by the FROZEN part above, on its error paths.
+REM  Keeps the console window open until a key is pressed. A bare
+REM  `pause` reads stdin, which child processes can leave at EOF;
+REM  redirecting from CON reads the real keyboard.
 REM ============================================================
 :hold
 echo.
-pause <CON
+if not defined DART_GAMES_NO_PAUSE pause <CON
 exit /b 0

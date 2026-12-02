@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../providers/dartboard_provider.dart';
 
 class CompactDartboardInfo extends StatelessWidget {

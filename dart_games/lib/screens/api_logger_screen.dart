@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../models/api_log_entry.dart';
 import '../services/api_logger_service.dart';
 import '../widgets/dartboard_connection_info/dartboard_connection_info.dart';

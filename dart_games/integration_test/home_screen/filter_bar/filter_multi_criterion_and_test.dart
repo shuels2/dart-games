@@ -1,6 +1,6 @@
 /// Selecting values across two criteria (Style=Versus AND Interaction=Heavy)
 /// narrows to only games that satisfy BOTH — AND semantics across criteria.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:dart_games/constants/test_keys.dart';

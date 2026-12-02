@@ -6,7 +6,7 @@
 // 3. The non-sentinel positions contain random integers 1-20 (not the default 20/19/18/...)
 // 4. CUSTOM badge is visible on game screen
 // 5. Two consecutive game starts produce different sequences (proves randomization)
-import 'package:flutter/material.dart' show Switch;
+import 'package:material_ui/material_ui.dart' show Switch;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:dart_games/constants/test_keys.dart';

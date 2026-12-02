@@ -19,7 +19,10 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.0.0+1
 
 environment:
-  sdk: ^3.6.0
+  # Keep in step with $Required in check_flutter_version.ps1 (a meta test
+  # checks). Older SDKs then fail `pub get` with a clear message.
+  sdk: ^3.14.0
+  flutter: ">=3.50.1"
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -33,7 +36,7 @@ dependencies:
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.8
+  cupertino_icons: ^2.0.0
 
   # State management
   provider: ^6.1.1
@@ -41,17 +44,11 @@ dependencies:
   # HTTP requests for API calls
   http: ^1.1.0
 
-  # Secure storage for bearer token
-  flutter_secure_storage: ^9.0.0
-
   # URL launcher for OAuth redirect
   url_launcher: ^6.2.2
 
   # WebView for OAuth (alternative)
   webview_flutter: ^4.4.4
-
-  # Google Sign-In for OAuth
-  google_sign_in: ^6.2.1
 
   # Text-to-speech for dartboard announcer
   flutter_tts: ^4.1.0
@@ -66,20 +63,22 @@ dependencies:
   path_provider: ^2.1.2
 
   # Confetti animation
-  confetti: ^0.7.0
+  confetti: ^0.8.0
 
   # Audio player for victory music
   audioplayers: ^6.1.0
 
   # File picker for selecting custom victory music
-  file_picker: ^8.1.4
+  file_picker: ^13.4.1
 
   # Google Fonts for Nunito typography
-  google_fonts: ^6.1.0
+  google_fonts: ^9.0.0
 
   # WebSocket for Scolia dartboard connection
   web_socket_channel: ^3.0.1
+  material_ui: ^1.12.0
 
+  web: any
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -93,16 +92,16 @@ dev_dependencies:
   # activated in the `analysis_options.yaml` file located at the root of your
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
-  flutter_lints: ^5.0.0
+  flutter_lints: ^6.0.0
 
   # Icon generator
-  flutter_launcher_icons: ^0.13.1
-  web: ^1.1.1
+  flutter_launcher_icons: ^0.14.4
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
 
 # The following section is specific to Flutter packages.
+  fake_async: any
 flutter:
 
   # The following line ensures that the Material Icons font is

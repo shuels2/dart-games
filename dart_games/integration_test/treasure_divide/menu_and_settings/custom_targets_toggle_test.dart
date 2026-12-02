@@ -4,7 +4,7 @@
 //   - Default is OFF (switch.value == false)
 //   - Toggling ON changes switch.value to true and label to "ON"
 //   - Toggling OFF changes switch.value to false and label to "OFF"
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 

@@ -20,8 +20,15 @@ class Database {
         ? sqlite3.sqlite3.openInMemory()
         : sqlite3.sqlite3.open(path);
 
-    _configure();
-    MigrationRunner.run(_db);
+    try {
+      _configure();
+      MigrationRunner.run(_db);
+    } catch (_) {
+      // Don't leave the file open (and locked on Windows) when the
+      // database is refused, e.g. SchemaTooNewException.
+      _db.close();
+      rethrow;
+    }
   }
 
   /// Enables WAL mode, NORMAL synchronous fsync, and foreign key enforcement.

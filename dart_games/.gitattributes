@@ -1,0 +1,27 @@
+# Line endings for scripts. The kiosk's core.autocrlf setting is unknown,
+# so scripts must not depend on it (see docs/deployment/kiosk-setup.md,
+# "Line endings").
+#
+# cmd.exe needs CRLF: with LF-only batch files, `goto` and `call :label`
+# can miss labels. PowerShell does not care, but CRLF keeps the scripts
+# consistent. Shell scripts must be LF or bash rejects them.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.psm1 text eol=crlf
+*.sh  text eol=lf
+
+# EXCEPTION - DO NOT REMOVE while any kiosk could still run an older
+# update_service.bat.
+#
+# When the kiosk's old update_service.bat runs `git pull`, cmd.exe
+# carries on reading the NEW file at the same byte offset. The new file
+# keeps the old one's first part byte-for-byte (the FROZEN part), so the
+# offset lands in the right place - but only if git writes the file with
+# the same line endings before and after the pull. Before the pull the
+# file had no attributes, so its endings came from the kiosk's own
+# core.autocrlf. `!text !eol` puts it back to "no attributes", so the new
+# file is written exactly the same way. With `eol=crlf`, a kiosk with
+# core.autocrlf=false would get LF before and CRLF after, and cmd.exe
+# would resume at the wrong place.
+update_service.bat !text !eol

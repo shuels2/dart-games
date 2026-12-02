@@ -57,6 +57,7 @@ Each game has its own unique visual identity while integrating with global syste
 ### 🚀 Deployment
 - [Build Process](docs/deployment/build-process.md) - Mandatory testing requirements, build commands
 - [Git Workflow](docs/deployment/git-workflow.md) - Push permissions, commit guidelines
+- [Kiosk Setup](docs/deployment/kiosk-setup.md) - Install, update (`update_kiosk.bat`), backups, rollback, the build-918 hand-over
 
 ### ⚠️ Critical Rules
 - [Dartboard Protection](docs/critical-rules/dartboard-protection.md) - **NEVER modify dartboard without permission**
@@ -107,6 +108,7 @@ cd server && dart test
 ./run_ui_tests_parallel.bat target_tag monster_mash  # Specific games
 ./run_ui_tests_parallel.bat save_resume              # Filter by test type
 ./run_ui_tests_parallel.bat reef_royale/gameplay     # Game + subfolder
+./run_ui_tests_parallel.bat --release --max-workers=3  # Release build (what the kiosk serves)
 ```
 
 ### Run Font Measurement Tests (Utility)
@@ -178,6 +180,7 @@ Notable groupings inside `test/`:
 ✅ Run `flutter analyze lib/ test/` — zero errors
 ✅ Ask user: "Would you like me to run UI automation tests?"
 ✅ Only proceed with build after tests pass
+✅ Before anything goes to the kiosk: commit, then `tools\verify_release.bat` must PASS (it includes the kiosk update harness) — see [Kiosk Setup](docs/deployment/kiosk-setup.md)
 
 ### Before Pushing to Remote
 ✅ Ask user for explicit permission

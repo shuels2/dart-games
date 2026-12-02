@@ -15,7 +15,7 @@
 //   13→[4,3,3,3], 14→[4,4,3,3], 15→[4,4,4,3], 16→[4,4,4,4]
 //
 // Section 12B File 8 — Team setup test 1 (random_distribution_full_table)
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:dart_games/providers/tiki_golf_provider.dart';

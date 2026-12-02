@@ -4,7 +4,7 @@
 //   - The log container has a SingleChildScrollView ancestor
 //   - Dragging within the panel does not throw an exception
 //   - The panel header "CAPTAIN'S LOG" is visible on initial load
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 

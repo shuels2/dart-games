@@ -9,7 +9,7 @@
 // the menu's team assignments via the provider's selection state plus a
 // direct verification of randomDistribution(4) == 2 crews of 2 each (which
 // is what Manual default sizing converges on with 4 selected players).
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 

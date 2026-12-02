@@ -60,6 +60,10 @@ integration_test_output/*.txt
 # window closing. Machine-local, never committed.
 last_update.txt
 
+# Written by update_service.bat (service_backup.ps1) - a copy of the
+# running build and ALL kiosk data before each update. Machine-local.
+backups/
+
 # Python dependency sentinel (local machine state, not repo state)
 .python_deps_verified
 

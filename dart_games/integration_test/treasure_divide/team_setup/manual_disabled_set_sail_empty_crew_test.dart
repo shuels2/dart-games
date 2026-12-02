@@ -8,7 +8,7 @@
 // "Assign team" trailing-button dialog flow which has timing races with the
 // panel's Consumer<PlayerProvider> rebuilds. The button-state assertion is
 // the actual product behavior being validated.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 

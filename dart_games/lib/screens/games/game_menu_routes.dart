@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../constants/game_filter_registry.dart';
 import 'carnival_horse_race/horse_race_menu_screen.dart';
