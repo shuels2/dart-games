@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart' show Slider, Switch;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -16,6 +17,23 @@ class SettingsHelpers {
   // TEST INITIALIZATION HELPERS
   // ==========================================================================
 
+  /// Makes `tester.enterText` work in release and profile builds.
+  ///
+  /// With no mocked text input (integration_test's default), `enterText`
+  /// sends the text with client id -1, which only DEBUG builds accept
+  /// (`TextInput` checks it inside an `assert`). Release and profile builds
+  /// drop it silently, so player names were never typed and every
+  /// release-mode UI test failed at the Add Player dialog. Registering the
+  /// mock text input gives `enterText` the real client id.
+  ///
+  /// Debug runs are left exactly as before (they never needed it).
+  /// Idempotent; called from [resetServerState] and `UITestHelpers.addPlayer`.
+  static void ensureTextInputWorks() {
+    if (kDebugMode) return;
+    final input = TestWidgetsFlutterBinding.instance.testTextInput;
+    if (!input.isRegistered) input.register();
+  }
+
   /// Full server reset: assigns a unique DB session, wipes data, configures
   /// dartboard.
   ///
@@ -23,6 +41,7 @@ class SettingsHelpers {
   /// `X-DB-Session` header, so the duplicate browser spawned by Flutter
   /// bug #67090 cannot create duplicate saves.
   static Future<void> resetServerState({bool useEmulator = true}) async {
+    ensureTextInputWorks();
     // Generate a unique session ID so this browser instance gets its
     // own isolated database on the server.
     if (ApiConfig.dbSession == null) {

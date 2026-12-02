@@ -222,6 +222,7 @@ class UITestHelpers {
     String name,
     GameUIConfig config,
   ) async {
+    SettingsHelpers.ensureTextInputWorks();
     // Try to find the add player button (handles both empty state and normal state)
     Finder addButton;
     if (config.gameName == 'Target Tag') {
