@@ -798,8 +798,8 @@ and 8 — and in every failing case the fake kiosk ends up serving build
   registers the mock text input in non-debug builds, called from
   `resetServerState` and `UITestHelpers.addPlayer` (both mirrored copies);
   debug runs are unchanged. After the fix all 10 games pass
-  play-to-complete in release mode. Still open: a `--release` option for
-  the UI runner so this is exercised routinely, not by a one-off check.
+  play-to-complete in release mode. Both UI runners now take `--release`
+  (and `--profile`); the full UI suite passed in release mode.
   The release build was also loaded from the bundled server in Chrome at
   desktop size and four tablet sizes (1024x768, 768x1024, 1366x1024,
   1024x1366), home screen and a game setup screen.
