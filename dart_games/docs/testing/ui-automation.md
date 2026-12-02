@@ -361,7 +361,30 @@ The parallel runner executes all 5 game categories simultaneously, reducing wall
 
 # Game + subfolder filter
 ./run_ui_tests_parallel.bat reef_royale/gameplay
+
+# Against a release (or profile) build instead of debug
+./run_ui_tests_parallel.bat --release --max-workers=3
+./run_ui_tests_parallel.bat --release target_tag
 ```
+
+### Release and Profile Builds
+
+`--release` / `--profile` (either runner, anywhere in the arguments, not a
+filter) adds that flag to every `flutter drive` call; the default stays
+debug. Use it before a kiosk release — the kiosk serves a release build,
+and debug-only behaviour hides release-only failures.
+
+That is not hypothetical: until the shared helpers called
+`SettingsHelpers.ensureTextInputWorks()`, every test that typed text failed
+in release mode. `tester.enterText` without a mocked text input sends
+client id -1, which Flutter accepts only inside an `assert`, so release
+builds dropped the text silently (and the failure message was empty,
+because `FlutterErrorDetails.toString()` is assert-only too). Any new helper
+that types text must call `ensureTextInputWorks()` first, or go through
+`UITestHelpers.addPlayer` / `resetServerState`, which already do.
+
+Release compiles are slower than debug; the 600 s per-file budget still
+applies.
 
 ### Port Assignments
 

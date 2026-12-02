@@ -17,6 +17,8 @@ REM
 REM Environment:
 REM   STUB_MODE=1  - simulate tests (1s delay, mocked results)
 REM   STUB_FAIL=1  - in STUB_MODE, simulate failures
+REM   UI_DRIVE_MODE - empty (debug), --release or --profile; set by
+REM                   run_ui_tests_parallel.bat and added to flutter drive
 REM ============================================================
 
 REM Parse positional args
@@ -251,7 +253,7 @@ if defined STUB_MODE (
     echo Worktree: %_WORKTREE_PATH% >> "!_RST_LOG!"
     echo. >> "!_RST_LOG!"
 
-    start /B "" cmd /C "cd /d %_WORKTREE_PATH% && flutter drive --driver=test_driver/!_RST_DRIVER! --target=!_RST_TARGET! -d web-server --browser-name=chrome --driver-port=%_CD_PORT% --web-port=%_WEB_PORT% --dart-define=SERVER_PORT=%_SERVER_PORT% --dart-define=OVERFLOW_TRAP=true --browser-dimension=1920x1080 >> "!_RST_LOG!" 2>&1"
+    start /B "" cmd /C "cd /d %_WORKTREE_PATH% && flutter drive !UI_DRIVE_MODE! --driver=test_driver/!_RST_DRIVER! --target=!_RST_TARGET! -d web-server --browser-name=chrome --driver-port=%_CD_PORT% --web-port=%_WEB_PORT% --dart-define=SERVER_PORT=%_SERVER_PORT% --dart-define=OVERFLOW_TRAP=true --browser-dimension=1920x1080 >> "!_RST_LOG!" 2>&1"
 
     REM Reap the finished test. Historically this was two unconditional
     REM 10-second sleeps (teardown grace, then port-release grace) — ~20s of

@@ -108,6 +108,7 @@ cd server && dart test
 ./run_ui_tests_parallel.bat target_tag monster_mash  # Specific games
 ./run_ui_tests_parallel.bat save_resume              # Filter by test type
 ./run_ui_tests_parallel.bat reef_royale/gameplay     # Game + subfolder
+./run_ui_tests_parallel.bat --release --max-workers=3  # Release build (what the kiosk serves)
 ```
 
 ### Run Font Measurement Tests (Utility)
