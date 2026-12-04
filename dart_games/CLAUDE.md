@@ -156,6 +156,14 @@ optional and slow.
 | Flutter non-UI | `flutter test` | 100% pass, MANDATORY |
 | Server | `cd server && dart test` | 100% pass, MANDATORY |
 | UI automation | `./run_ui_tests_parallel.bat` | optional — ask the user first |
+| Release check | `tools\verify_release.bat` | PASS, MANDATORY before anything is merged for the kiosk |
+| UI automation, release build | `./run_ui_tests_parallel.bat --release --max-workers=3` | ask the user before a kiosk release |
+
+`tools\verify_release.bat` runs analyze, `flutter test`, server `dart test`, a
+bundled-server smoke test, a release web build and the kiosk update harness
+(every update step, failure and rollback against fake kiosks). It tests the
+COMMITTED code, so commit first. The kiosk serves a **release** build;
+debug-only behaviour can hide release-only failures, which `--release` catches.
 
 **Counts are deliberately not recorded here.** They drifted into six mutually
 contradictory generations across CLAUDE.md and a dozen docs — one file carried
@@ -178,7 +186,7 @@ Notable groupings inside `test/`:
 ✅ Run `flutter test` — must exit 0 (100% pass)
 ✅ Run `cd server && dart test` — must exit 0 (100% pass)
 ✅ Run `flutter analyze lib/ test/` — zero errors
-✅ Ask user: "Would you like me to run UI automation tests?"
+✅ Ask user: "Would you like me to run UI automation tests?" — before a kiosk release, offer the release-build run (`--release`) too
 ✅ Only proceed with build after tests pass
 ✅ Before anything goes to the kiosk: commit, then `tools\verify_release.bat` must PASS (it includes the kiosk update harness) — see [Kiosk Setup](docs/deployment/kiosk-setup.md)
 
@@ -211,6 +219,14 @@ Skills currently under this rule:
 ✅ Verify with `diff -q .claude/skills/<skill-name>/SKILL.md skills/<skill-name>/SKILL.md` — must report no differences
 ✅ Commit both files together so future runs of the slash command use the latest rules
 ✅ Add any new project skill (file pattern `skills/game.*/`) to this list when introduced
+
+### Kiosk Update Scripts
+❌ NEVER edit `update_service.bat` above its FROZEN marker (the first 145 lines, through `git pull`). Every update runs it, its own `git pull` rewrites it mid-run, and cmd.exe resumes at the same byte offset — a changed prefix breaks the update on the real kiosk. A meta test in `flutter test` checks the hash.
+❌ NEVER remove the `update_service.bat !text !eol` line from `.gitattributes` (keeps the file's bytes identical under every `core.autocrlf`)
+❌ NEVER add `git clean -x`/`-X` to any script — `backups\` and `server\data\` are git-ignored folders inside the repo on the kiosk
+✅ Put update logic in `update_service_impl.ps1` / `kiosk_tools.psm1`, not in batch files
+✅ After any change to deploy scripts or the server's start-up, `tools\verify_release.bat` must PASS before it reaches the kiosk
+📖 See [Kiosk Setup](docs/deployment/kiosk-setup.md)
 
 ### Dartboard Emulator Code
 ❌ NEVER modify without explicit user permission
@@ -472,6 +488,7 @@ cd server && dart run bin/server.dart  # Start server (default port 8080)
 cd server && dart test                  # Run all server tests
 cd server && dart run bin/server.dart --port 9090  # Custom port
 cd server && dart run bin/server.dart --data-dir /path/to/data  # Custom data dir
+cd server && dart run bin/server.dart --enable-test-routes --port 9000  # For hand-run UI tests (resetServerState needs /test/reset)
 ```
 
 ### Git Commands

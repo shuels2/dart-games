@@ -81,8 +81,9 @@ It stops at the first failure and prints one PASS/FAIL line per stage:
 harness (`tools\kiosk_harness\Invoke-KioskHarness.ps1`), which replays the
 kiosk update - including every failure path and rollback - against fake
 kiosks cloned at build 918 in paths with spaces. The harness tests the
-COMMITTED code. Then run the UI suite in batches of three games
-(`run_ui_tests_parallel.bat a b c`). See
+COMMITTED code. Then, with the user's OK, run the UI suite in batches of
+three games in release mode, the build the kiosk actually serves
+(`run_ui_tests_parallel.bat --release a b c`). See
 [Kiosk Setup](kiosk-setup.md) for the update itself.
 
 ## Build Commands
