@@ -488,6 +488,7 @@ cd server && dart run bin/server.dart  # Start server (default port 8080)
 cd server && dart test                  # Run all server tests
 cd server && dart run bin/server.dart --port 9090  # Custom port
 cd server && dart run bin/server.dart --data-dir /path/to/data  # Custom data dir
+cd server && dart run bin/server.dart --enable-test-routes --port 9000  # For hand-run UI tests (resetServerState needs /test/reset)
 ```
 
 ### Git Commands

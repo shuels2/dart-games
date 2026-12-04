@@ -165,8 +165,13 @@ ChromeDriver must match the installed Chrome major version. The `update_chromedr
 
 ```bash
 cd server
-dart run bin/server.dart --data-dir ../ui_test_data
+dart run bin/server.dart --enable-test-routes --data-dir ../ui_test_data
 ```
+
+`--enable-test-routes` is required: it mounts `/api/v1/test/reset`, which
+`resetServerState()` calls at the start of every UI test. Without it the
+server answers 404 and every test fails in setup. (The runners pass it
+themselves; the kiosk service never does.)
 
 Leave this terminal running.
 

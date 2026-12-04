@@ -227,7 +227,7 @@ intervention in this pipeline.
 > 2. Kill any running `chromedriver.exe` processes via `taskkill /F /IM chromedriver.exe` (NEVER kill `chrome.exe` — that triggers Chrome crash recovery state).
 > 3. **Start the backend server in the background** (the screenshot test needs it):
 >    ```
->    cd server && dart run bin/server.dart --port 9000 --data-dir ../ui_test_data
+>    cd server && dart run bin/server.dart --enable-test-routes --port 9000 --data-dir ../ui_test_data
 >    ```
 >    Wait until it logs that it's listening on port 9000.
 > 4. Start chromedriver in the background: `cd chromedriver/chromedriver-win64 && ./chromedriver.exe --port=4444`
@@ -406,7 +406,7 @@ rm -rf temp_screenshots/failures/*
 
 # Start backend server in background (port 9008 for gladiator_arena per
 # docs/testing/ui-automation.md port table)
-cd server && dart run bin/server.dart --port 9008 --data-dir ../ui_test_data &
+cd server && dart run bin/server.dart --enable-test-routes --port 9008 --data-dir ../ui_test_data &
 
 # Start chromedriver in background (port 4444 — flutter drive default)
 chromedriver/chromedriver-win64/chromedriver.exe --port=4444 &
@@ -432,7 +432,7 @@ flutter drive \
 > 2. `taskkill /F /FI "WINDOWTITLE eq Dart Games*" 2>&1 || true`
 > 3. Wipe `%LOCALAPPDATA%\Temp\flutter_tools.*`
 > 4. Clear `temp_screenshots/failures/`
-> 5. Start backend server background: `cd server && dart run bin/server.dart --port 9008 --data-dir ../ui_test_data`
+> 5. Start backend server background: `cd server && dart run bin/server.dart --enable-test-routes --port 9008 --data-dir ../ui_test_data`
 > 6. Start chromedriver background on port 4444
 >
 > **Test loop:**
